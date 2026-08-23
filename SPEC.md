@@ -181,6 +181,12 @@ remaining open question is only first-party live-header capture on this Mac.
 Local Mac only. Not a pm2/Tailscale service. "Launch at Login" is a menu toggle
 (`SMAppService`), which requires the app to live in `/Applications`.
 
+**Cloned to the Mac Mini 2026-08-23** (`~/Code/PuppyBar`, `git@github.com:kanwarpalss/PuppyBar.git`,
+part of a broader "get everything under `~/Code` running on the Mac Mini" pass) purely for
+reference/future dev there — not built, not run, not installed to `/Applications`. Per this
+section, that would be the wrong move anyway: it's a per-Mac menu-bar app, not a background
+service, so it belongs wherever KP is actually sitting, not on an always-on headless Mini.
+
 ## 11. Provenance
 
 Not affiliated with Anthropic or OpenAI. Uses undocumented internal endpoints that may
