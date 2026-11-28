@@ -91,7 +91,7 @@ final class AnthropicProvider: UsageProvider {
 
 // MARK: - OpenAI / ChatGPT
 
-/// Reads the ChatGPT weekly window from chatgpt.com/backend-api/wham/usage using the
+/// Reads ChatGPT's reported usage windows from chatgpt.com/backend-api/wham/usage using the
 /// credentials the ChatGPT / Codex app already keeps at ~/.codex/auth.json.
 ///
 /// The file is re-read on every poll on purpose: the ChatGPT app refreshes that access

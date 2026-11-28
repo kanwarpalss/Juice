@@ -53,14 +53,14 @@ public enum MenuText {
     }
 
     /// Single worst percentage across everything. Used by `--dump` and the tooltip.
-    /// Deliberately NOT shown in the menu bar: one number can't stand in for three
+    /// Deliberately NOT shown in the menu bar: one number can't stand in for all
     /// windows, and a summary you have to click anyway is just clutter.
     public static func statusTitle(_ snapshots: [ProviderSnapshot]) -> String? {
         guard let worst = snapshots.compactMap(\.worstUsedPercent).max() else { return nil }
         return Format.percent(worst)
     }
 
-    /// Hover text: all three windows on separate lines, so a hover answers the
+    /// Hover text: every reported window on a separate line, so a hover answers the
     /// question without a click.
     public static func tooltip(_ snapshots: [ProviderSnapshot]) -> String {
         var lines: [String] = []

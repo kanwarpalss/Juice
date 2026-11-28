@@ -135,8 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// Just the paw — no percentage. Three windows matter equally, so no single number
-    /// stands in for all of them; the tooltip carries all three for a no-click peek.
+    /// Just the paw — no percentage. All windows matter equally, so no single number
+    /// stands in for all of them; the tooltip carries every window for a no-click peek.
     private func updateStatusTitle() {
         let ordered = providers.compactMap { snapshots[$0.name] }
         statusItem.button?.toolTip = MenuText.tooltip(ordered)
