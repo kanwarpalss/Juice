@@ -1,6 +1,6 @@
 import Foundation
 
-/// One rolling quota window (Claude session, Claude weekly, ChatGPT weekly).
+/// One rolling quota window (Claude or ChatGPT session/weekly).
 public struct Window: Equatable {
     /// Human label, e.g. "Session (5h)".
     public let label: String

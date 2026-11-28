@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Turning raw provider responses into `Window`s. Kept AppKit-free so it can be tested hard.
 public enum Parsing {
@@ -78,7 +79,7 @@ public enum Parsing {
     }
 
     /// `chatgpt.com/backend-api/wham/usage` payload.
-    /// Only the weekly window is surfaced — ChatGPT quotas are weekly, per KP's spec.
+    /// Both reported windows are surfaced; their durations determine their meanings.
     public struct OpenAIUsage: Equatable {
         public let planLabel: String?
         public let windows: [Window]
@@ -92,7 +93,7 @@ public enum Parsing {
         let limitReached = (rl?["limit_reached"] as? Bool) ?? false
 
         var windows: [Window] = []
-        func window(_ key: String, label: String) {
+        func window(_ key: String) {
             guard let w = rl?[key] as? [String: Any] else { return }
             guard let used = numeric(w["used_percent"]) else { return }
             var reset: Date?
@@ -101,28 +102,22 @@ public enum Parsing {
             } else if let after = numeric(w["reset_after_seconds"]), after >= 0 {
                 reset = Date().addingTimeInterval(after)
             }
-            // Label the window by its real duration when the API tells us.
-            var finalLabel = label
-            let duration = numeric(w["limit_window_seconds"]).flatMap { $0 > 0 ? $0 : nil }
-            if let duration {
-                finalLabel = "\(label) (\(durationLabel(duration)))"
+            // Slot names describe API structure, not session/weekly semantics.
+            let rawDuration = w["limit_window_seconds"]
+            let isBoolean = (rawDuration as? NSNumber).map {
+                CFGetTypeID($0) == CFBooleanGetTypeID()
+            } ?? false
+            let duration = isBoolean ? nil : numeric(rawDuration).flatMap {
+                Format.durationLabel($0) == nil ? nil : $0
             }
-            windows.append(Window(label: finalLabel, usedPercent: used, resetsAt: reset,
+            windows.append(Window(label: Format.windowLabel(duration: duration), usedPercent: used, resetsAt: reset,
                                   duration: duration))
         }
-        window("primary_window", label: "Weekly")
-        window("secondary_window", label: "Secondary")
+        window("primary_window")
+        window("secondary_window")
 
         guard !windows.isEmpty else { return nil }
         return OpenAIUsage(planLabel: plan, windows: windows, rateLimited: limitReached)
-    }
-
-    /// 604800 -> "7d", 18000 -> "5h", 3600 -> "1h".
-    public static func durationLabel(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
-        if s % 86400 == 0 { return "\(s / 86400)d" }
-        if s % 3600 == 0 { return "\(s / 3600)h" }
-        return "\(s / 60)m"
     }
 
     /// JSON numbers arrive as Int, Double, or String depending on the provider's mood.

@@ -150,9 +150,77 @@ T.group("chatgpt-usage") {
     T.isNil(Parsing.openAIUsage(json: ["rate_limit": ["primary_window": ["reset_at": 1786883229]]]),
             "a window with no used_percent is not a window")
 
-    T.eq(Parsing.durationLabel(604800), "7d", "7 day window")
-    T.eq(Parsing.durationLabel(18000), "5h", "5 hour window")
-    T.eq(Parsing.durationLabel(3600), "1h", "1 hour window")
+    T.eq(Format.durationLabel(604800), "7d", "7 day window")
+    T.eq(Format.durationLabel(18000), "5h", "5 hour window")
+    T.eq(Format.durationLabel(3600), "1h", "1 hour window")
+}
+
+// ---------------------------------------------------------------------------
+// ChatGPT label/duration consistency, including adversarial provider inputs
+// ---------------------------------------------------------------------------
+T.group("chatgpt-window-labels") {
+    // API slot names are not quota meanings. Check the whole label, including units,
+    // then follow it through the same menu and tooltip renderers the app uses.
+    for (first, second, expected) in [
+        (18_000, 604_800, ["Session (5h)", "Weekly (7d)"]),
+        (604_800, 18_000, ["Weekly (7d)", "Session (5h)"]),
+        (18_000, 18_000, ["Session (5h)", "Session (5h)"]),
+    ] {
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            "primary_window": ["used_percent": 12, "limit_window_seconds": first],
+            "secondary_window": ["used_percent": 34, "limit_window_seconds": second],
+        ]))
+        T.eq(usage?.windows.map(\.label), expected, "names follow durations even when slots swap")
+        T.eq(usage?.windows.map(\.usedPercent), [12, 34], "labels keep their original usage values")
+        let snapshot = ProviderSnapshot(name: "ChatGPT", state: .ok(
+            planLabel: nil, windows: usage?.windows ?? [], rateLimited: false), fetchedAt: nil)
+        let rows = MenuText.section(for: snapshot).rows
+        T.eq(rows.count, 2, "both real windows reach the menu")
+        for (index, label) in expected.enumerated() {
+            T.check(rows.indices.contains(index) && rows[index].primary.contains(label),
+                    "menu renders the complete label \(label)")
+            T.check(MenuText.tooltip([snapshot]).contains("ChatGPT \(label):"),
+                    "tooltip renders the same complete label \(label)")
+        }
+    }
+    for key in ["primary_window", "secondary_window"] {
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            key: ["used_percent": 8, "limit_window_seconds": "18000"],
+        ]))
+        T.eq(usage?.windows.map(\.label), ["Session (5h)"], "either slot alone can report a session")
+    }
+
+    let invalid: [Any] = [NSNull(), "", "garbage", 0, -1, true, [18_000],
+        Double.nan, Double.infinity, -Double.infinity, "NaN", "inf", "1e999",
+        Double.greatestFiniteMagnitude, Double(Int.max), "1e100", 0.1,
+        17_999.6, 18_000.4, 604_799.6, 604_800.4]
+    for seconds in [0, -1, Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude,
+                    Double(Int.max), 0.1, 17_999.6, 18_000.4, 604_799.6, 604_800.4] {
+        T.isNil(Format.durationLabel(seconds), "invalid duration cannot be formatted or trap")
+        T.eq(Format.windowLabel(duration: seconds), "Usage (period unknown)",
+             "invalid duration cannot invent a semantic label")
+    }
+    for key in ["primary_window", "secondary_window"] {
+        for raw in [nil] + invalid.map({ Optional<Any>($0) }) {
+            var row: [String: Any] = ["used_percent": 37]
+            if let raw { row["limit_window_seconds"] = raw }
+            let usage = Parsing.openAIUsage(json: chatGPTPayload([key: row]))
+            T.eq(usage?.windows.count, 1, "invalid/missing duration keeps real usage visible")
+            T.eq(usage?.windows.first?.usedPercent, 37, "invalid/missing duration preserves usage")
+            T.isNil(usage?.windows.first?.duration, "invalid/missing duration stays unknown")
+            T.eq(usage?.windows.first?.label, "Usage (period unknown)", "no invented period meaning")
+        }
+    }
+    for (seconds, period) in [(1, "1s"), (59, "59s"), (60, "1m"), (61, "61s"),
+        (3_600, "1h"), (3_601, "3601s"), (18_001, "18001s"),
+        (604_799, "604799s"), (604_801, "604801s"), (172_800, "2d")] {
+        T.eq(Format.durationLabel(Double(seconds)), period, "duration does not lose remainder units")
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            "primary_window": ["used_percent": 1, "limit_window_seconds": seconds],
+        ]))
+        T.eq(usage?.windows.first?.label, "Usage (\(period))", "unfamiliar period gets an accurate neutral heading")
+        T.eq(usage?.windows.first?.duration, Double(seconds), "unfamiliar period retained exactly")
+    }
 }
 
 // ---------------------------------------------------------------------------

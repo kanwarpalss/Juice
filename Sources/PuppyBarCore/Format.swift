@@ -4,6 +4,30 @@ import Foundation
 /// If a percentage or a reset time is formatted anywhere else, it will drift.
 public enum Format {
 
+    /// Keep the heading and its adjoining duration tied to the same reported value.
+    public static func windowLabel(duration: TimeInterval?) -> String {
+        guard let duration, let period = durationLabel(duration) else {
+            return "Usage (period unknown)"
+        }
+        let name: String
+        switch duration {
+        case 18_000: name = "Session"
+        case 604_800: name = "Weekly"
+        default: name = "Usage"
+        }
+        return "\(name) (\(period))"
+    }
+
+    /// Exact units only: never round a different period into a five-hour/seven-day one.
+    /// Providers report whole seconds. Invalid or unrepresentable periods stay unknown.
+    public static func durationLabel(_ seconds: Double) -> String? {
+        guard let s = Int(exactly: seconds), s > 0 else { return nil }
+        if s % 86400 == 0 { return "\(s / 86400)d" }
+        if s % 3600 == 0 { return "\(s / 3600)h" }
+        if s % 60 == 0 { return "\(s / 60)m" }
+        return "\(s)s"
+    }
+
     /// "38%" — always rounded, never "38.0000001%".
     public static func percent(_ value: Double) -> String {
         "\(Int(value.rounded()))%"

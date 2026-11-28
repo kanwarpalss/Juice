@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-08-10
+**Last updated:** 2026-11-08
 
 ---
 
@@ -13,10 +13,13 @@ A native macOS menu-bar app. A puppy paw sits in the menu bar. Click it to see:
 - **Claude** — session (5-hour) window *and* weekly (7-day) window, each with % used
   and the exact date/time it expires. A small darker-neutral track on the reset line shows
   how much of the period has elapsed. Weekly Opus cap shown too when the account has one.
-- **ChatGPT** — weekly window with % used, a right-aligned elapsed-period track, and expiry.
+- **ChatGPT** — session (5-hour) and weekly (7-day) windows when reported, each with
+  % used, a right-aligned elapsed-period track, and expiry.
 
-Session usage is Claude-only by design: OpenAI's consumer quotas are weekly, so there is
-no 5-hour window to show.
+ChatGPT headings follow the reported duration: `Session (5h)` and `Weekly (7d)`.
+API names such as `primary_window` and `secondary_window` do not define their meaning.
+Other valid periods use a neutral `Usage` heading; absent or invalid periods explicitly
+show `Usage (period unknown)` while retaining the reported usage.
 
 ## 2. Why it exists
 
@@ -67,7 +70,8 @@ stored in the macOS Keychain under service `PuppyBar` / account `anthropic-oauth
 `GET https://chatgpt.com/backend-api/wham/usage` with the access token from
 `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). The file is re-read on every poll so
 background token refreshes by the ChatGPT/Codex app are picked up without a restart.
-Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`, `reset_at`.
+Returns `rate_limit.primary_window` and, when present, `secondary_window`, each with
+`used_percent`, `limit_window_seconds`, and `reset_at`.
 
 ## 5. Decisions Log
 
@@ -78,7 +82,7 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
 | D3 | Claude token pasted by the user into a Keychain-backed window | Scraping browser cookies / Claude.app's Electron Safe Storage | Cookie scraping is fragile and invasive. Nothing on this machine exposes a reusable Claude API token — the Keychain entries hold only MCP plugin tokens. |
 | D4 | Tests are a plain executable (`swift run PuppyBarTests`) | XCTest | XCTest ships with Xcode; this machine has Command Line Tools only. Requiring a 15 GB Xcode install to run tests is a worse trade than a 40-line harness. Exits non-zero on failure, so it still gates the build. |
 | D5 | Paw drawn in code as a template image | Shipping a PNG asset | Crisp at any scale, and template mode auto-inverts for light/dark menu bars. |
-| D6 | ChatGPT shows weekly only | Also showing a session window | OpenAI consumer plans are weekly-only; `secondary_window` came back `null` on this account. The parser handles it if it ever appears. |
+| D6 | Originally ChatGPT showed weekly only; superseded by D21 on 2026-11-08 | Also showing a session window | The original captured response had a weekly primary window and null secondary. This account now reports both 5h and 7d windows; the original assumption no longer holds. |
 | D7 | No desktop notifications in v1 | 80%/95% alerts like AIQuotaBar | `UNUserNotificationCenter` is unreliable for an unsigned, non-notarised local build. Better to ship nothing than a half-working alert. Revisit if the app gets signed. |
 | D8 | Menu bar shows the paw only — no percentage | Worst-case % beside the paw | KP tracks three windows (Claude session, Claude weekly, ChatGPT weekly) and needs all three, so he clicks regardless. One number can't represent three and just adds noise. All three now live in the hover tooltip for a no-click peek. |
 | D9 | Menu items are `isEnabled = true` with `menu.autoenablesItems = false` | Disabled non-interactive items | macOS dims disabled items regardless of the foreground colour set on the attributed title, which made the CLAUDE / CHATGPT headings look greyed out. A nil action keeps them inert while the text renders at full strength. Superseded in practice by D10 for provider content — kept here as the record of the first attempt. |
@@ -93,13 +97,24 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
 | D18 | Put refresh in a fixed PuppyBar header with its age and a reload icon; use playful provider-specific heading tints | A loose Refresh row in the footer and black provider headings | The header makes refresh discoverable without competing with settings. It invokes the existing parallel provider poll, and its refresh age tells KP when the shown values were fetched. Claude's purple and ChatGPT's teal provide lighthearted identity without changing the meaning of quota-severity colours. |
 | D20 | Published to public `kanwarpalss/PuppyBar`; `main` advanced with an ancestor-checked `git branch -f`, and `AGENTS.md` is tracked | Keeping the repo local, or advancing `main` via `git checkout main && git merge` | The repo is a personal tool with no secrets in tracked files (Keychain-only invariant verified by a pre-push scan), so public costs nothing and gives off-machine backup. `branch -f` was chosen because `main` was checked out in no worktree and the fast-forward was proven first — it advances the branch without switching KP's working directory out from under him. `AGENTS.md` is the Codex-facing twin of `.claude/CLAUDE.md`; a rule file that agents must obey belongs in the repo, not outside it (reversing the earlier "must remain outside the commit" note). |
 | D19 | Show a darker-neutral elapsed-period track at the right of the reset line when the provider supplies both reset time and period length | Add a “Time X% elapsed” line, or guess a progress bar from the reset countdown alone | The track answers how much of the 5-hour or 7-day window has passed without adding vertical clutter or confusing it with quota used. It is absent rather than invented when either input is missing or invalid. |
+| D21 | Derive ChatGPT headings and adjoining units together in `Format.swift` from the actual duration: 18000 seconds → Session (5h), 604800 → Weekly (7d) | Renaming primary to Session and secondary to Weekly by position | The installed app displayed “Weekly (5h)” and “Secondary (7d)”. Slot positions can change. Unknown periods must remain explicit; unfamiliar whole-second periods use an exact neutral label. Tests follow complete labels through parsing, menu, and tooltip, including swapped slots and invalid input. |
 
 ## 6. Current State
 
-**Working and verified 2026-08-10:**
-- ChatGPT weekly usage — live, real data, no setup required. Verified end-to-end via `--dump`.
+**Current update — 2026-11-08:**
+- ChatGPT now shows `Session (5h)` and `Weekly (7d)`, derived from the reported
+  duration rather than API slot names. Both labels appear in the installed app's
+  real-data `--dump`; the installed executable matches the release build and is running.
+- 385 checks pass. The new label regressions first produced 10 failures against the old
+  implementation, including the contradictory menu and tooltip text.
+- `./build.sh install` completed, including the full suite, release build, install, and relaunch.
+- AI HQ's canonical `System/brain-core.md` §3 now requires full rendered-row consistency
+  checks; both generated agent rulebooks are in sync and `System/bin/doctor` passes.
+
+**Earlier baseline — 2026-08-10:**
+- ChatGPT usage requires no additional setup when Codex credentials are present.
 - Paw icon renders correctly at 18px (menu bar) and 256px.
-- 132 automated checks pass, including a harness self-test that proves failures are detected.
+- The suite includes a harness self-test that proves failures are detected.
 - `.app` builds and installs without Xcode.
 - Claude values `0` through `1`, including a bare `1`, now render as fractions; a full
   session displays as 100% used. The menu is narrower and denser, with neutral provider
@@ -123,29 +138,31 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
   `git rev-parse main`. A pre-publication scan of every tracked file found no tokens,
   keys, or `.env`; `.gitignore` keeps `.build/`, `dist/`, `*.png` and `.DS_Store` out.
 
-**Waiting on user action:**
-- Claude side shows "Not connected" until KP runs `claude setup-token` and pastes the
-  token into the Connect window.
+**Connection state observed 2026-11-08:**
+- Both Claude and ChatGPT returned real session and weekly usage in the installed dump.
+  No connection setup is currently pending.
 
 ## 7. Known Issues
 
 | # | Issue | Severity |
 |---|---|---|
-| K1 | **Claude header parsing is unverified against a live response.** The header *names* come from rjwalters/claude-monitor, and the parser accepts both integer-percent and 0.0–1.0 formats, but no real Anthropic response has been observed yet on this machine. First connection is the real test. | Medium — flag, don't assume |
+| K1 | Claude now returns session and weekly usage through the installed app (2026-11-08 `--dump`). Raw first-party headers were not captured in this session; validation of every accepted header shape remains separate. | Low — successful real-data rendering observed; exhaustive provider-format validation pending |
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
-| K5 | The rendered menu has still not been inspected as pixels. First attempt: no screen-capture access. Second attempt: `computer-use` request_access couldn't resolve "PuppyBar" (background-only, no Dock icon, not in its known-apps list), so it remains unverified by me. Root causes for greying and resizing were identified and fixed directly (D9–D12), and `--dump` confirms the data layer, but the actual on-screen look and the ⌘V fix specifically need KP's eyes. | Medium — genuinely unverified, not just unproven |
+| K5 | Pixel inspection remains unavailable: earlier screen-capture/app-resolution attempts failed; the 2026-11-08 CUA app inspection timed out. Installed `--dump` checks text/data, but visual layout and the historical ⌘V behavior still require a successful UI inspection. | Medium — text/data checked; pixels not inspected |
 
 ## 8. Testing
 
-`swift run PuppyBarTests` — 132 checks. Covers: header format ambiguity (integer vs
+`swift run PuppyBarTests` — 385 checks. Covers: header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
 Claude value, near-full display rounding, conflicting duplicate header casing, exhausted
 session display, elapsed-period bounds and invalid inputs, the open-menu no-rebuild rule,
-and human-readable refresh status.
+human-readable refresh status, complete ChatGPT label/unit agreement in menu and tooltip,
+swapped/duplicate/solo windows, missing or malformed durations, booleans, nonfinite and
+oversized periods, fractional boundaries, and exact unit formatting without rounding.
 
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
@@ -156,25 +173,15 @@ Everything is in `/Users/kanwar/Code/PuppyBar`. `./build.sh` builds; `./build.sh
 builds, copies to `/Applications`, and relaunches. `--dump` prints the menu to the
 terminal, which is the fastest way to debug without hunting for the paw.
 
-**2026-08-10 handoff (supersedes the earlier "publication deferred" note):** PuppyBar is
-now on GitHub. `origin` is configured, `main` is the default branch, and everything —
-including the compact visual redesign, the elapsed-period tracks, and `AGENTS.md` — is
-pushed at `04dc0dc`. The working tree is clean.
+**2026-11-08 handoff:** ChatGPT label/duration correction is installed and running locally.
+The installed app's real-data dump shows Session (5h) and Weekly (7d) for both providers.
+385 automated checks pass, including swapped/duplicate API windows and malformed durations.
+The shared AI HQ testing rule and both generated agent rulebooks have been updated.
 
-Branch state to be aware of: the main worktree at `/Users/kanwar/Code/PuppyBar` is still
-checked out on `codex/elapsed-period-tracks`, which now points at the same commit as
-`main`. That branch and `claude/puppybar-git-push-02eecd` are both fully merged and safe
-to delete; nothing is lost by doing so. A second worktree lives under `.claude/worktrees/`.
-
-**Next session should still start by confirming K1** — whether the Claude numbers come
-through correctly once the token is connected. The parser treats bare `1` as fully used;
-the remaining open question is first-party live-header capture on this Mac. **K5 is also
-still open**: the rendered menu has never been checked as actual pixels and needs KP's
-eyes, particularly the ⌘V fix in the Connect window.
-
-**Next session should start by confirming K1** — whether the Claude numbers came through
-correctly once the token is connected. The parser now treats bare `1` as fully used; the
-remaining open question is only first-party live-header capture on this Mac.
+Changes remain uncommitted on `codex/elapsed-period-tracks` (HEAD `37e6dc8`). The pre-existing
+generated continuity block in `AGENTS.md` was preserved. No GitHub push was requested or run.
+Future work should read current git state before assuming the historical publication state.
+K5 remains open: use installed `--dump` for textual checks; CUA inspection timed out.
 
 ## 10. Deployment
 
