@@ -9,7 +9,7 @@ Read `SPEC.md` in the repo root first. It is the single source of truth.
 ## Build & test
 
 ```bash
-swift run PuppyBarTests   # 132 checks — must pass before any claim of "working"
+swift run PuppyBarTests   # full suite — must pass before any claim of "working"
 ./build.sh                # test + build into ./dist
 ./build.sh install        # test + build + copy to /Applications + relaunch
 ```
@@ -43,7 +43,7 @@ so if it is right, the menu is right. `--paw <path> [size]` writes the icon to a
 
 ## Scope
 
-Claude: session (5h) + weekly (7d). ChatGPT: weekly. That is the whole product.
+Claude: session (5h) and weekly (7d). Codex on a ChatGPT plan: the reported usage windows.
 Do not add providers, charts, or history without asking — see the Decisions Log.
 
 <!-- BEGIN:hq-continuity — generated block, do not hand-edit.

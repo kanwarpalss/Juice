@@ -7,9 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let menu = NSMenu()
     private var refreshTimer: Timer?
+    private var countdownTimer: Timer?
     private var connectWindow: ConnectWindowController?
 
-    private let providers: [UsageProvider] = [AnthropicProvider(), OpenAIProvider()]
+    private let providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]
     private var snapshots: [String: ProviderSnapshot] = [:]
     private var isRefreshing = false
     private var isMenuOpen = false
@@ -74,6 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         isMenuOpen = true
+        updateResetLabels()
+        countdownTimer?.invalidate()
+        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in self?.updateResetLabels() }
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        countdownTimer = timer
         // The menu already reflects the most recent closed-state refresh. Rebuilding here
         // can visibly change its height while macOS is opening it, so never do that.
         if isAnyProviderStale() {
@@ -83,9 +89,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuDidClose(_ menu: NSMenu) {
         isMenuOpen = false
+        countdownTimer?.invalidate()
+        countdownTimer = nil
         if menuNeedsRebuild {
             rebuildMenu()
             menuNeedsRebuild = false
+        }
+    }
+
+    private func updateResetLabels() {
+        let now = Date()
+        for item in menu.items {
+            (item.view as? ProviderSectionView)?.updateResetLabels(now: now)
         }
     }
 
@@ -123,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.isRefreshing = false
             self.updateStatusTitle()
-            self.menuHeader?.showRefreshAge(self.latestFetch(), now: Date())
+            self.menuHeader?.setRefreshing(false)
             // Never change a menu's frames while it is on screen. Fresh data is staged and
             // painted immediately after close, ready for the next opening.
             if MenuUpdatePolicy.shouldRebuildAfterRefresh(menuIsOpen: self.isMenuOpen) {
@@ -135,8 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// Just the paw — no percentage. Three windows matter equally, so no single number
-    /// stands in for all of them; the tooltip carries all three for a no-click peek.
+    /// The paw tooltip lists every reported window for a no-click peek.
     private func updateStatusTitle() {
         let ordered = providers.compactMap { snapshots[$0.name] }
         statusItem.button?.toolTip = MenuText.tooltip(ordered)
@@ -148,9 +162,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let now = Date()
 
-        let header = MenuHeaderView(refreshedAt: latestFetch(), now: now) { [weak self] in
+        let header = MenuHeaderView { [weak self] in
             self?.refreshNow()
         }
+        header.setRefreshing(isRefreshing)
         menuHeader = header
         menu.addItem(item(for: header))
         menu.addItem(.separator())
@@ -159,13 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let snapshot = snapshots[provider.name] ?? ProviderSnapshot(name: provider.name, state: .idle, fetchedAt: nil)
             let sectionItem = NSMenuItem()
             let reconnect = reconnectAction(for: snapshot)
+            let viewUsage: (() -> Void)? = snapshot.name == "Claude" ? { [weak self] in
+                self?.menu.cancelTracking()
+                NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!)
+            } : nil
             sectionItem.view = ProviderSectionView(snapshot: snapshot, now: now,
                                                    reconnectTitle: reconnect?.title,
-                                                   onReconnect: reconnect?.action)
+                                                   onReconnect: reconnect?.action,
+                                                   onViewUsage: viewUsage)
             menu.addItem(sectionItem)
+            menu.addItem(.separator())
         }
-
-        menu.addItem(.separator())
 
         let loginRow = MenuActionRowView(title: "Launch at Login",
                                          isChecked: SMAppService.mainApp.status == .enabled) { [weak self] in
@@ -196,10 +215,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         default:
             return nil
         }
-    }
-
-    private func latestFetch() -> Date? {
-        snapshots.values.compactMap(\.fetchedAt).max()
     }
 
     // MARK: - Actions

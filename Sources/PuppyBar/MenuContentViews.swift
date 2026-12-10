@@ -11,29 +11,46 @@ import PuppyBarCore
 /// menu's size always matches its real content.
 final class ProviderSectionView: NSView {
 
-    static let width: CGFloat = 278
-    private static let hPad: CGFloat = 14
+    static let width: CGFloat = 350
+    static let horizontalInset: CGFloat = 16
+    private var resetLabels: [(date: Date?, field: NSTextField)] = []
 
     override var isFlipped: Bool { true } // y grows downward, i.e. normal reading order
 
     init(snapshot: ProviderSnapshot, now: Date, reconnectTitle: String? = nil,
-         onReconnect: (() -> Void)? = nil) {
+         onReconnect: (() -> Void)? = nil, onViewUsage: (() -> Void)? = nil) {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
         frame.size.height = build(snapshot: snapshot, now: now, reconnectTitle: reconnectTitle,
-                                  onReconnect: onReconnect)
+                                  onReconnect: onReconnect, onViewUsage: onViewUsage)
+        updateResetLabels(now: now)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    func updateResetLabels(now: Date) {
+        for (date, field) in resetLabels {
+            let text = Format.resetPhrase(date, now: now)
+            field.stringValue = text
+            field.toolTip = text
+        }
+    }
+
     private func build(snapshot: ProviderSnapshot, now: Date, reconnectTitle: String?,
-                       onReconnect: (() -> Void)?) -> CGFloat {
-        let hPad = Self.hPad
+                       onReconnect: (() -> Void)?, onViewUsage: (() -> Void)?) -> CGFloat {
+        let hPad = Self.horizontalInset
         let contentWidth = Self.width - hPad * 2
         var y: CGFloat = 10
 
-        addSubview(plainLabel(snapshot.name, font: .systemFont(ofSize: 14, weight: .semibold),
-                              color: providerHeadingColor(snapshot.name), x: hPad, y: y,
-                              width: contentWidth, height: 18))
+        let heading = plainLabel(MenuText.providerTitle(snapshot.name), font: .systemFont(ofSize: 14, weight: .semibold),
+                                 color: .labelColor, x: hPad, y: y, width: contentWidth - 116, height: 18)
+        addSubview(heading)
+        if case .ok = snapshot.state, let checkedAt = snapshot.fetchedAt {
+            let checked = plainLabel(MenuText.checkedLabel(at: checkedAt), font: .systemFont(ofSize: 11),
+                                     color: .secondaryLabelColor, x: hPad + contentWidth - 112, y: y + 2,
+                                     width: 112, height: 16)
+            checked.alignment = .right
+            addSubview(checked)
+        }
         y += 18 + 7
 
         switch snapshot.state {
@@ -42,26 +59,24 @@ final class ProviderSectionView: NSView {
                                   x: hPad, y: y, width: contentWidth, height: 15))
             y += 15 + 7
 
-        case .notConnected(let message):
+        case .notConnected(let message), .failed(let message):
             let field = wrappingLabel(message, font: .systemFont(ofSize: 12), color: .labelColor,
                                       x: hPad, y: y, width: contentWidth)
             addSubview(field)
             y += field.frame.height + 5
             if let reconnectTitle, let onReconnect {
-                let button = MenuActionRowView(title: reconnectTitle, width: contentWidth,
+                let button = MenuActionRowView(title: reconnectTitle, width: contentWidth - (onViewUsage == nil ? 0 : 88),
                                                horizontalInset: 0, tint: .controlAccentColor, action: onReconnect)
-                button.frame = NSRect(x: hPad, y: y, width: contentWidth, height: MenuActionRowView.height)
+                button.frame.origin = NSPoint(x: hPad, y: y)
                 addSubview(button)
-                y += MenuActionRowView.height + 7
-            } else {
-                y += 7
             }
-
-        case .failed(let message):
-            let field = wrappingLabel(message, font: .systemFont(ofSize: 12), color: .labelColor,
-                                      x: hPad, y: y, width: contentWidth)
-            addSubview(field)
-            y += field.frame.height + 7
+            if let onViewUsage {
+                let button = MenuActionRowView(title: "View usage ↗", width: 88, horizontalInset: 0,
+                                               tint: .systemBrown, action: onViewUsage)
+                button.frame.origin = NSPoint(x: hPad + contentWidth - 88, y: y)
+                addSubview(button)
+            }
+            y += onReconnect != nil || onViewUsage != nil ? MenuActionRowView.height + 7 : 7
 
         case .ok(_, let windows, _):
             if windows.isEmpty {
@@ -70,75 +85,49 @@ final class ProviderSectionView: NSView {
                 y += 15 + 8
             }
             for (index, window) in (snapshot.displayedWindows ?? windows).enumerated() {
-                y = addWindowRow(window, top: y, hPad: hPad, contentWidth: contentWidth, now: now)
-                y += (index < windows.count - 1) ? 8 : 7
+                y = addWindowRow(window, top: y, hPad: hPad, contentWidth: contentWidth)
+                y += (index < windows.count - 1) ? 10 : 8
             }
         }
 
         return y
     }
 
-    private func addWindowRow(_ window: Window, top: CGFloat, hPad: CGFloat,
-                               contentWidth: CGFloat, now: Date) -> CGFloat {
+    private func addWindowRow(_ window: Window, top: CGFloat, hPad: CGFloat, contentWidth: CGFloat) -> CGFloat {
         var y = top
         let tint = color(for: Severity.forUsed(window.usedPercent))
         let nameWidth = contentWidth * 0.58
         let percentWidth = contentWidth - nameWidth
 
-        addSubview(plainLabel(window.label, font: .systemFont(ofSize: 11.5, weight: .medium), color: .secondaryLabelColor,
-                              x: hPad, y: y, width: nameWidth, height: 16))
+        addSubview(plainLabel(window.label, font: .systemFont(ofSize: 12.5, weight: .medium), color: .labelColor,
+                              x: hPad, y: y + 4, width: nameWidth, height: 18))
 
         let percentField = plainLabel(Format.usageLabel(usedPercent: window.usedPercent),
-                                      font: .systemFont(ofSize: 12.5, weight: .semibold), color: tint,
-                                      x: hPad + nameWidth, y: y, width: percentWidth, height: 16)
+                                      font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold), color: .labelColor,
+                                      x: hPad + nameWidth, y: y, width: percentWidth, height: 22)
         percentField.alignment = .right
         addSubview(percentField)
-        y += 16 + 5
+        y += 25
 
         let bar = ProgressBarView(percent: window.usedPercent, color: tint)
         bar.frame = NSRect(x: hPad, y: y, width: contentWidth, height: 5)
         addSubview(bar)
         y += 5 + 5
 
-        // The reset sentence stays immediately under the usage bar. Its companion period
-        // track sits on the right of the same line, without adding another line of text.
-        let elapsed = Format.elapsedPeriodPercent(resetsAt: window.resetsAt, duration: window.duration,
-                                                  now: now)
-        let timeBarWidth: CGFloat = elapsed == nil ? 0 : 58
-        let resetWidth = contentWidth - timeBarWidth - (elapsed == nil ? 0 : 8)
-        addSubview(plainLabel(Format.resetPhrase(window.resetsAt, now: now), font: .systemFont(ofSize: 9.5),
-                              color: .secondaryLabelColor, x: hPad, y: y, width: resetWidth, height: 13))
-        if let elapsed {
-            // Secondary label is intentionally darker than tertiary label: it should be
-            // legible at a glance, while remaining quieter than the coloured usage bar.
-            let timeBar = ProgressBarView(percent: elapsed, color: .secondaryLabelColor)
-            timeBar.toolTip = "\(Format.percent(elapsed)) of this reset period has elapsed"
-            timeBar.frame = NSRect(x: hPad + contentWidth - timeBarWidth, y: y + 4,
-                                   width: timeBarWidth, height: 4)
-            addSubview(timeBar)
-        }
-        y += 13
+        let resetLabel = plainLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor,
+                                    x: hPad, y: y, width: contentWidth, height: 16)
+        resetLabels.append((window.resetsAt, resetLabel))
+        addSubview(resetLabel)
+        y += 16
 
         return y
     }
 
     private func color(for severity: Severity) -> NSColor {
         switch severity {
-        case .calm: return Self.calmGreen
+        case .calm: return .systemGreen
         case .warning: return .systemOrange
         case .critical: return .systemRed
-        }
-    }
-
-    /// Deliberately deeper than system green: calm usage should feel settled, while amber
-    /// and red remain reserved for a quota that needs attention.
-    private static let calmGreen = NSColor(calibratedRed: 0.09, green: 0.44, blue: 0.24, alpha: 1)
-
-    private func providerHeadingColor(_ name: String) -> NSColor {
-        switch name {
-        case "Claude": return .systemPurple
-        case "ChatGPT": return .systemTeal
-        default: return .labelColor
         }
     }
 
@@ -168,45 +157,43 @@ final class ProviderSectionView: NSView {
     }
 }
 
-/// The fixed-height top strip: a quiet product label, refresh age, and an icon that starts
-/// a real provider poll. It replaces the loose “Updated” and “Refresh” footer rows.
+/// The fixed-height top strip shows the paw and the manual refresh action.
 final class MenuHeaderView: NSView {
-    static let height: CGFloat = 34
-    private let refreshAge: NSTextField
+    static let height: CGFloat = 38
+    private let refreshStatus = NSTextField(labelWithString: "Refreshing…")
     private let reloadButton: MenuReloadButton
 
-    init(refreshedAt: Date?, now: Date, action: @escaping () -> Void) {
-        self.refreshAge = NSTextField(labelWithString: Format.refreshedStatus(refreshedAt, now: now))
+    init(action: @escaping () -> Void) {
         self.reloadButton = MenuReloadButton(action: action)
         super.init(frame: NSRect(x: 0, y: 0, width: ProviderSectionView.width, height: Self.height))
+
+        let paw = NSImageView(image: PawIcon.image(size: 15))
+        paw.contentTintColor = .systemBrown
+        paw.frame = NSRect(x: ProviderSectionView.horizontalInset, y: 11, width: 15, height: 16)
+        addSubview(paw)
 
         let title = NSTextField(labelWithString: "PuppyBar")
         title.font = .systemFont(ofSize: 14, weight: .semibold)
         title.textColor = .labelColor
-        title.frame = NSRect(x: 14, y: 8, width: 92, height: 18)
+        title.frame = NSRect(x: 36, y: 10, width: 92, height: 18)
         addSubview(title)
 
-        reloadButton.frame = NSRect(x: ProviderSectionView.width - 38, y: 3, width: 28, height: 28)
+        reloadButton.frame = NSRect(x: ProviderSectionView.width - 42, y: 5, width: 28, height: 28)
         addSubview(reloadButton)
 
-        refreshAge.font = .systemFont(ofSize: 10.5, weight: .medium)
-        refreshAge.textColor = .secondaryLabelColor
-        refreshAge.alignment = .right
-        refreshAge.lineBreakMode = .byTruncatingHead
-        refreshAge.frame = NSRect(x: 108, y: 10, width: 124, height: 14)
-        addSubview(refreshAge)
+        refreshStatus.font = .systemFont(ofSize: 11, weight: .medium)
+        refreshStatus.textColor = .secondaryLabelColor
+        refreshStatus.alignment = .right
+        refreshStatus.frame = NSRect(x: ProviderSectionView.width - 162, y: 12, width: 114, height: 15)
+        refreshStatus.isHidden = true
+        addSubview(refreshStatus)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func setRefreshing(_ refreshing: Bool) {
-        refreshAge.stringValue = refreshing ? "Refreshing…" : refreshAge.stringValue
+        refreshStatus.isHidden = !refreshing
         reloadButton.setEnabled(!refreshing)
-    }
-
-    func showRefreshAge(_ date: Date?, now: Date) {
-        refreshAge.stringValue = Format.refreshedStatus(date, now: now)
-        reloadButton.setEnabled(true)
     }
 }
 

@@ -1,23 +1,26 @@
 # PuppyBar 🐾
 
-A puppy paw in your macOS menu bar that tells you how much Claude and ChatGPT usage you have consumed.
+A puppy paw in your macOS menu bar that shows your Claude and Codex usage and when each quota resets.
+
+Example menu:
 
 ```
 🐾
 ─────────────────────────────────────────────
-PuppyBar                  Refreshed 4s ago  ↻
+PuppyBar                                    ↻
 ─────────────────────────────────────────────
-Claude
+Codex · ChatGPT plan           Checked 3:30 PM
+Session (5h)                          6% used
+▓░░░░░░░░░
+Resets today at 8:00 PM (in 4h 30m)
+─────────────────────────────────────────────
+Claude                         Checked 3:30 PM
 Session (5h)                       38% used
-                 ▓▓▓▓░░░░░░
-        resets 2:14 PM · in 1h 42m          ▓▓▓▓▓▓░░░░
+▓▓▓▓░░░░░░
+Resets today at 5:12 PM (in 1h 42m)
 Weekly (7d)                        79% used
-                 ▓▓▓▓▓▓▓▓░░
-        resets Thu 14 Aug 9:00 AM · in 4d 3h ▓▓▓▓░░░░░░
-ChatGPT
-Weekly (7d)                        6% used
-                 ▓░░░░░░░░░
-        resets Sun 16 Aug 5:57 PM · in 6d 23h ▓░░░░░░░░░
+▓▓▓▓▓▓▓▓░░
+Resets Mon, Dec 14 at 5:30 PM (in 4d 2h)
 ─────────────────────────────────────────────
 Launch at Login                            ✓
 Quit PuppyBar
@@ -39,8 +42,7 @@ local build).
 
 ## Connecting
 
-**ChatGPT works immediately** if you're signed in to the ChatGPT or Codex app — PuppyBar
-reads the credentials already at `~/.codex/auth.json`.
+**Codex usage appears automatically** when PuppyBar can use the existing Codex sign-in.
 
 **Claude needs one step:**
 
@@ -53,6 +55,8 @@ inside the Claude section. Paste it and click Save.
 
 The token goes straight into your macOS Keychain (service `PuppyBar`). It is never written
 to a file, never logged, and is sent only to `api.anthropic.com`.
+PuppyBar reads the saved connection automatically. The Claude section offers a **View usage**
+link whenever PuppyBar cannot read the quota.
 
 ## Everyday use
 
@@ -72,13 +76,13 @@ Colours: 🟢 under 80% used · 🟡 80–94% · 🔴 95%+.
   rate-limited, which is exactly when the number matters most.
 - **ChatGPT** — reads `chatgpt.com/backend-api/wham/usage` with your existing session.
 
-Polls every 5 minutes in the background, plus when you open the menu. A refresh never
-resizes the menu while you are reading it; new data appears on the next opening.
+PuppyBar polls every 5 minutes in the background and when you open a stale menu. The
+countdown updates in place while you read it. New provider data appears on the next opening.
 
 ## Development
 
 ```bash
-swift run PuppyBarTests   # 132 checks
+swift run PuppyBarTests   # full suite
 ./build.sh                # build only, into ./dist
 ```
 

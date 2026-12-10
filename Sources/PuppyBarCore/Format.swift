@@ -4,6 +4,30 @@ import Foundation
 /// If a percentage or a reset time is formatted anywhere else, it will drift.
 public enum Format {
 
+    /// Keep the heading and its adjoining duration tied to the same reported value.
+    public static func windowLabel(duration: TimeInterval?) -> String {
+        guard let duration, let period = durationLabel(duration) else {
+            return "Usage (period unknown)"
+        }
+        let name: String
+        switch duration {
+        case 18_000: name = "Session"
+        case 604_800: name = "Weekly"
+        default: name = "Usage"
+        }
+        return "\(name) (\(period))"
+    }
+
+    /// Exact units only: never round a different period into a five-hour/seven-day one.
+    /// Providers report whole seconds. Invalid or unrepresentable periods stay unknown.
+    public static func durationLabel(_ seconds: Double) -> String? {
+        guard let s = Int(exactly: seconds), s > 0 else { return nil }
+        if s % 86400 == 0 { return "\(s / 86400)d" }
+        if s % 3600 == 0 { return "\(s / 3600)h" }
+        if s % 60 == 0 { return "\(s / 60)m" }
+        return "\(s)s"
+    }
+
     /// "38%" — always rounded, never "38.0000001%".
     public static func percent(_ value: Double) -> String {
         "\(Int(value.rounded()))%"
@@ -25,42 +49,57 @@ public enum Format {
         return String(repeating: "▓", count: filled) + String(repeating: "░", count: cells - filled)
     }
 
-    /// "in 1h 42m" / "in 4d 3h" / "any moment now" once the window has rolled over.
+    /// "in 1h 42m" / "in 4d 3h", using whole minutes or hours remaining.
     public static func countdown(to date: Date, now: Date = Date()) -> String {
-        let seconds = Int(date.timeIntervalSince(now).rounded())
-        if seconds <= 0 { return "any moment now" }
+        let remaining = date.timeIntervalSince(now)
+        guard let seconds = Int(exactly: remaining.rounded(.down)) else { return "time remaining unavailable" }
+        if remaining <= 0 { return "any moment now" }
         let days = seconds / 86400
         let hours = (seconds % 86400) / 3600
         let minutes = (seconds % 3600) / 60
-        if days > 0 { return "in \(days)d \(hours)h" }
-        if hours > 0 { return "in \(hours)h \(minutes)m" }
+        if days > 0 { return hours == 0 ? "in \(days)d" : "in \(days)d \(hours)h" }
+        if hours > 0 { return minutes == 0 ? "in \(hours)h" : "in \(hours)h \(minutes)m" }
         if minutes > 0 { return "in \(minutes)m" }
         return "in under a minute"
     }
 
-    /// Wall-clock expiry. Same-day windows show a time, later ones show a date.
-    public static func expiry(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
-                              locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let f = DateFormatter()
-        f.locale = locale
-        f.timeZone = timeZone
-        var cal = calendar
-        cal.timeZone = timeZone
-        if cal.isDate(date, inSameDayAs: now) {
-            f.setLocalizedDateFormatFromTemplate("jmm")           // 2:14 PM
-        } else if let days = cal.dateComponents([.day], from: cal.startOfDay(for: now),
-                                                to: cal.startOfDay(for: date)).day, days < 7 {
-            f.setLocalizedDateFormatFromTemplate("EEE jmm")       // Thu 2:14 PM
-        } else {
-            f.setLocalizedDateFormatFromTemplate("EEE d MMM jmm") // Thu 14 Aug 2:14 PM
-        }
-        return f.string(from: date)
+    public static func clockTime(_ date: Date, locale: Locale = .current,
+                                 timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("jmm")
+        return formatter.string(from: date)
     }
 
-    /// "resets 2:14 PM · in 1h 42m", or a plain note when the provider gave no reset time.
-    public static func resetPhrase(_ date: Date?, now: Date = Date()) -> String {
-        guard let date else { return "reset time not reported" }
-        return "resets \(expiry(date, now: now)) · \(countdown(to: date, now: now))"
+    /// Wall-clock expiry in the same time zone as the calendar date comparison.
+    public static func expiry(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
+                              locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        var cal = calendar
+        cal.timeZone = timeZone
+        let time = clockTime(date, locale: locale, timeZone: timeZone)
+        if cal.isDate(date, inSameDayAs: now) {
+            return "today at \(time)"
+        }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = cal
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate(cal.isDate(date, equalTo: now, toGranularity: .year)
+                                                     ? "EEEMMMd" : "EEEyMMMd")
+        return "\(formatter.string(from: date)) at \(time)"
+    }
+
+    /// "Resets today at 2:14 PM (in 1h 42m)".
+    public static func resetPhrase(_ date: Date?, now: Date = Date(), calendar: Calendar = .current,
+                                   locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        guard let date, date.timeIntervalSinceReferenceDate.isFinite,
+              (Date.distantPast...Date.distantFuture).contains(date) else {
+            return "Reset time not reported"
+        }
+        let wallClock = expiry(date, now: now, calendar: calendar, locale: locale, timeZone: timeZone)
+        if date <= now { return "Reset due \(wallClock) (awaiting update)" }
+        return "Resets \(wallClock) (\(countdown(to: date, now: now)))"
     }
 
     /// "12s ago" / "3m ago" / "never".

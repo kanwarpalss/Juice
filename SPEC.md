@@ -10,11 +10,11 @@
 
 A native macOS menu-bar app. A puppy paw sits in the menu bar. Click it to see:
 
-- **Claude** — session (5-hour) window *and* weekly (7-day) window, each with % used
-  and the exact date/time it expires. A small darker-neutral track on the reset line shows
-  how much of the period has elapsed. Weekly Opus cap shown too when the account has one.
-- **ChatGPT** — Codex usage on a ChatGPT plan, with % used, a right-aligned elapsed-period
-  track, and expiry. Codex can report both 5-hour and 7-day windows (see K6).
+- **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
+- **Codex** — quota usage on a ChatGPT plan. The reported duration identifies each window.
+
+Each quota has one usage bar, % used, and a reset line with both the local date and time
+and the remaining time in parentheses. For example, `Resets today at 8:00 PM (in 4h 30m)`.
 
 ## 2. Why it exists
 
@@ -93,11 +93,15 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D18 | Put refresh in a fixed PuppyBar header with its age and a reload icon; use playful provider-specific heading tints | A loose Refresh row in the footer and black provider headings | The header makes refresh discoverable without competing with settings. It invokes the existing parallel provider poll, and its refresh age tells KP when the shown values were fetched. Claude's purple and ChatGPT's teal provide lighthearted identity without changing the meaning of quota-severity colours. |
 | D20 | Published to public `kanwarpalss/PuppyBar`; `main` advanced with an ancestor-checked `git branch -f`, and `AGENTS.md` is tracked | Keeping the repo local, or advancing `main` via `git checkout main && git merge` | The repo is a personal tool with no secrets in tracked files (Keychain-only invariant verified by a pre-push scan), so public costs nothing and gives off-machine backup. `branch -f` was chosen because `main` was checked out in no worktree and the fast-forward was proven first — it advances the branch without switching KP's working directory out from under him. `AGENTS.md` is the Codex-facing twin of `.claude/CLAUDE.md`; a rule file that agents must obey belongs in the repo, not outside it (reversing the earlier "must remain outside the commit" note). |
 | D19 | Show a darker-neutral elapsed-period track at the right of the reset line when the provider supplies both reset time and period length | Add a “Time X% elapsed” line, or guess a progress bar from the reset countdown alone | The track answers how much of the 5-hour or 7-day window has passed without adding vertical clutter or confusing it with quota used. It is absent rather than invented when either input is missing or invalid. |
+| D21 | Name Codex quota windows by their reported duration | Use primary and secondary slot names as quota meanings | A 5-hour window and a 7-day window keep their correct labels, even if the slots swap. Unknown periods have a neutral label. |
+| D22 | Show one quota bar and put the countdown beside the local reset time in parentheses | Keep the separate elapsed-period bar from D19 | The entire date, time, and remaining duration fit on one readable line. Only the countdown text updates while the menu is open. |
 
 ## 6. Current State
 
-**2026-12-10 build check:** The existing build passed all 132 checks. K6 records a gap in
-coverage for the full labels of Codex usage rows.
+**2026-12-10:** The menu shows a single bar per quota, larger usage values, the last check
+time for each connected provider, and a Claude Usage link when Claude is unavailable.
+The countdown is recomputed on opening and refreshed while the menu is open. The existing
+duration-label correction from `bb4b80e` is integrated. All 399 checks pass.
 
 **Working and verified 2026-08-10:**
 - ChatGPT weekly usage — live, real data, no setup required. Verified end-to-end via `--dump`.
@@ -126,10 +130,6 @@ coverage for the full labels of Codex usage rows.
   `git rev-parse main`. A pre-publication scan of every tracked file found no tokens,
   keys, or `.env`; `.gitignore` keeps `.build/`, `dist/`, `*.png` and `.DS_Store` out.
 
-**Waiting on user action:**
-- Claude side shows "Not connected" until KP runs `claude setup-token` and pastes the
-  token into the Connect window.
-
 ## 7. Known Issues
 
 | # | Issue | Severity |
@@ -138,18 +138,18 @@ coverage for the full labels of Codex usage rows.
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
-| K5 | The rendered menu has still not been inspected as pixels. First attempt: no screen-capture access. Second attempt: `computer-use` request_access couldn't resolve "PuppyBar" (background-only, no Dock icon, not in its known-apps list), so it remains unverified by me. Root causes for greying and resizing were identified and fixed directly (D9–D12), and `--dump` confirms the data layer, but the actual on-screen look and the ⌘V fix specifically need KP's eyes. | Medium — genuinely unverified, not just unproven |
-| K6 | On `main`, a 5-hour Codex primary window renders as `Weekly (5h)` and a 7-day secondary window renders as `Secondary (7d)`. The existing source snapshot `bb4b80e` contains duration-based labels and full-row regression checks. Use that correction when updating `main`. | High — the label can make users read a session figure as their weekly quota |
+| K5 | Native menu views have been rendered offscreen in light and dark appearances. Menu-bar interaction and the Connect window's paste behavior still need a direct UI check. | Low |
 
 ## 8. Testing
 
-`swift run PuppyBarTests` — 132 checks. Covers: header format ambiguity (integer vs
+`swift run PuppyBarTests` — 399 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
 Claude value, near-full display rounding, conflicting duplicate header casing, exhausted
-session display, elapsed-period bounds and invalid inputs, the open-menu no-rebuild rule,
-and human-readable refresh status.
+session display, swapped Codex slots, unknown or malformed durations, complete quota and
+reset lines, local midnight, daylight saving time, expired and missing reset times, and
+the open-menu no-rebuild rule.
 
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
@@ -162,8 +162,8 @@ terminal, which is the fastest way to debug without hunting for the paw.
 
 **2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
 the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
-compare complete usage rows. The source snapshot in K6 provides a build with correct Codex
-window labels and the existing menu design.
+compare complete usage rows. The same reset formatter supplies the native menu and `--dump`.
+An existing Claude connection is read from the local Keychain on each poll.
 
 **2026-08-10 handoff (supersedes the earlier "publication deferred" note):** PuppyBar is
 now on GitHub. `origin` is configured, `main` is the default branch, and everything —
@@ -175,22 +175,11 @@ checked out on `codex/elapsed-period-tracks`, which now points at the same commi
 `main`. That branch and `claude/puppybar-git-push-02eecd` are both fully merged and safe
 to delete; nothing is lost by doing so. A second worktree lives under `.claude/worktrees/`.
 
-**Next session should still start by confirming K1** — whether the Claude numbers come
-through correctly once the token is connected. The parser treats bare `1` as fully used;
-the remaining open question is first-party live-header capture on this Mac. **K5 is also
-still open**: the rendered menu has never been checked as actual pixels and needs KP's
-eyes, particularly the ⌘V fix in the Connect window.
-
 ## 10. Deployment
 
-Local Mac only. Not a pm2/Tailscale service. "Launch at Login" is a menu toggle
-(`SMAppService`), which requires the app to live in `/Applications`.
-
-**Cloned to the Mac Mini 2026-08-23** (`~/Code/PuppyBar`, `git@github.com:kanwarpalss/PuppyBar.git`,
-part of a broader "get everything under `~/Code` running on the Mac Mini" pass) purely for
-reference/future dev there — not built, not run, not installed to `/Applications`. Per this
-section, that would be the wrong move anyway: it's a per-Mac menu-bar app, not a background
-service, so it belongs wherever KP is actually sitting, not on an always-on headless Mini.
+Install per Mac with `./build.sh install` from that Mac's checkout of `main`. The app runs
+in the macOS menu bar of the signed-in user session. "Launch at Login" is a menu toggle
+(`SMAppService`) that requires the app in `/Applications`.
 
 ## 11. Provenance
 
