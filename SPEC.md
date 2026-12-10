@@ -134,12 +134,12 @@ coverage for the full labels of Codex usage rows.
 
 | # | Issue | Severity |
 |---|---|---|
-| K1 | **Claude header parsing is unverified against a live response.** The header *names* come from rjwalters/claude-monitor, and the parser accepts both integer-percent and 0.0–1.0 formats, but no real Anthropic response has been observed yet on this machine. First connection is the real test. | Medium — flag, don't assume |
+| K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. | Medium |
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K5 | The rendered menu has still not been inspected as pixels. First attempt: no screen-capture access. Second attempt: `computer-use` request_access couldn't resolve "PuppyBar" (background-only, no Dock icon, not in its known-apps list), so it remains unverified by me. Root causes for greying and resizing were identified and fixed directly (D9–D12), and `--dump` confirms the data layer, but the actual on-screen look and the ⌘V fix specifically need KP's eyes. | Medium — genuinely unverified, not just unproven |
-| K6 | A 5-hour Codex primary window renders as `Weekly (5h)` and a 7-day secondary window renders as `Secondary (7d)`. Derive labels from the reported durations and identify these limits as Codex usage on a ChatGPT plan. Add a regression that checks full rendered rows with both windows. | High — the label can make users read a session figure as their weekly quota |
+| K6 | On `main`, a 5-hour Codex primary window renders as `Weekly (5h)` and a 7-day secondary window renders as `Secondary (7d)`. The existing source snapshot `bb4b80e` contains duration-based labels and full-row regression checks. Use that correction when updating `main`. | High — the label can make users read a session figure as their weekly quota |
 
 ## 8. Testing
 
@@ -162,7 +162,8 @@ terminal, which is the fastest way to debug without hunting for the paw.
 
 **2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
 the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
-compare complete usage rows. Address K6 before changing the menu layout.
+compare complete usage rows. The source snapshot in K6 provides a build with correct Codex
+window labels and the existing menu design.
 
 **2026-08-10 handoff (supersedes the earlier "publication deferred" note):** PuppyBar is
 now on GitHub. `origin` is configured, `main` is the default branch, and everything —
