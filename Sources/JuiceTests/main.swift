@@ -150,9 +150,77 @@ T.group("chatgpt-usage") {
     T.isNil(Parsing.openAIUsage(json: ["rate_limit": ["primary_window": ["reset_at": 1786883229]]]),
             "a window with no used_percent is not a window")
 
-    T.eq(Parsing.durationLabel(604800), "7d", "7 day window")
-    T.eq(Parsing.durationLabel(18000), "5h", "5 hour window")
-    T.eq(Parsing.durationLabel(3600), "1h", "1 hour window")
+    T.eq(Format.durationLabel(604800), "7d", "7 day window")
+    T.eq(Format.durationLabel(18000), "5h", "5 hour window")
+    T.eq(Format.durationLabel(3600), "1h", "1 hour window")
+}
+
+// ---------------------------------------------------------------------------
+// ChatGPT label/duration consistency, including adversarial provider inputs
+// ---------------------------------------------------------------------------
+T.group("chatgpt-window-labels") {
+    // API slot names are not quota meanings. Check the whole label, including units,
+    // then follow it through the same menu and tooltip renderers the app uses.
+    for (first, second, expected) in [
+        (18_000, 604_800, ["Session (5h)", "Weekly (7d)"]),
+        (604_800, 18_000, ["Weekly (7d)", "Session (5h)"]),
+        (18_000, 18_000, ["Session (5h)", "Session (5h)"]),
+    ] {
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            "primary_window": ["used_percent": 12, "limit_window_seconds": first],
+            "secondary_window": ["used_percent": 34, "limit_window_seconds": second],
+        ]))
+        T.eq(usage?.windows.map(\.label), expected, "names follow durations even when slots swap")
+        T.eq(usage?.windows.map(\.usedPercent), [12, 34], "labels keep their original usage values")
+        let snapshot = ProviderSnapshot(name: "ChatGPT", state: .ok(
+            planLabel: nil, windows: usage?.windows ?? [], rateLimited: false), fetchedAt: nil)
+        let rows = MenuText.section(for: snapshot).rows
+        T.eq(rows.count, 2, "both real windows reach the menu")
+        for (index, label) in expected.enumerated() {
+            T.check(rows.indices.contains(index) && rows[index].primary.contains(label),
+                    "menu renders the complete label \(label)")
+            T.check(MenuText.tooltip([snapshot]).contains("ChatGPT \(label):"),
+                    "tooltip renders the same complete label \(label)")
+        }
+    }
+    for key in ["primary_window", "secondary_window"] {
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            key: ["used_percent": 8, "limit_window_seconds": "18000"],
+        ]))
+        T.eq(usage?.windows.map(\.label), ["Session (5h)"], "either slot alone can report a session")
+    }
+
+    let invalid: [Any] = [NSNull(), "", "garbage", 0, -1, true, [18_000],
+        Double.nan, Double.infinity, -Double.infinity, "NaN", "inf", "1e999",
+        Double.greatestFiniteMagnitude, Double(Int.max), "1e100", 0.1,
+        17_999.6, 18_000.4, 604_799.6, 604_800.4]
+    for seconds in [0, -1, Double.nan, .infinity, -.infinity, .greatestFiniteMagnitude,
+                    Double(Int.max), 0.1, 17_999.6, 18_000.4, 604_799.6, 604_800.4] {
+        T.isNil(Format.durationLabel(seconds), "invalid duration cannot be formatted or trap")
+        T.eq(Format.windowLabel(duration: seconds), "Usage (period unknown)",
+             "invalid duration cannot invent a semantic label")
+    }
+    for key in ["primary_window", "secondary_window"] {
+        for raw in [nil] + invalid.map({ Optional<Any>($0) }) {
+            var row: [String: Any] = ["used_percent": 37]
+            if let raw { row["limit_window_seconds"] = raw }
+            let usage = Parsing.openAIUsage(json: chatGPTPayload([key: row]))
+            T.eq(usage?.windows.count, 1, "invalid/missing duration keeps real usage visible")
+            T.eq(usage?.windows.first?.usedPercent, 37, "invalid/missing duration preserves usage")
+            T.isNil(usage?.windows.first?.duration, "invalid/missing duration stays unknown")
+            T.eq(usage?.windows.first?.label, "Usage (period unknown)", "no invented period meaning")
+        }
+    }
+    for (seconds, period) in [(1, "1s"), (59, "59s"), (60, "1m"), (61, "61s"),
+        (3_600, "1h"), (3_601, "3601s"), (18_001, "18001s"),
+        (604_799, "604799s"), (604_801, "604801s"), (172_800, "2d")] {
+        T.eq(Format.durationLabel(Double(seconds)), period, "duration does not lose remainder units")
+        let usage = Parsing.openAIUsage(json: chatGPTPayload([
+            "primary_window": ["used_percent": 1, "limit_window_seconds": seconds],
+        ]))
+        T.eq(usage?.windows.first?.label, "Usage (\(period))", "unfamiliar period gets an accurate neutral heading")
+        T.eq(usage?.windows.first?.duration, Double(seconds), "unfamiliar period retained exactly")
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -188,8 +256,6 @@ T.group("format") {
          "a past reset never renders as negative time")
     T.eq(Format.countdown(to: now, now: now), "any moment now", "exactly now")
 
-    T.eq(Format.resetPhrase(nil), "reset time not reported", "missing reset is stated, not hidden")
-
     T.eq(Format.relativeAge(nil, now: now), "never", "never fetched")
     T.eq(Format.relativeAge(now.addingTimeInterval(-12), now: now), "12s ago", "seconds")
     T.eq(Format.relativeAge(now.addingTimeInterval(-180), now: now), "3m ago", "minutes")
@@ -217,6 +283,53 @@ T.group("format") {
                 "invalid period length has no time track")
     }
     T.check(Format.bar(usedPercent: 80).hasPrefix("▓▓▓▓▓▓▓▓"), "time track uses elapsed percent")
+}
+
+T.group("reset-phrases") {
+    let iso = ISO8601DateFormatter()
+    let now = iso.date(from: "2026-12-10T10:00:00Z")!
+    let india = TimeZone(identifier: "Asia/Kolkata")!
+    let locale = Locale(identifier: "en_US")
+    let calendar = Calendar(identifier: .gregorian)
+    func phrase(_ date: Date?, at time: Date, zone: TimeZone) -> String {
+        Format.resetPhrase(date, now: time, calendar: calendar, locale: locale, timeZone: zone)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    let session = now.addingTimeInterval(16_200)
+    let weekly = now.addingTimeInterval(352_800)
+    T.eq(phrase(session, at: now, zone: india), "Resets today at 8:00 PM (in 4h 30m)",
+         "same-day reset shows the local clock time followed by the countdown")
+    T.eq(phrase(weekly, at: now, zone: india), "Resets Mon, Dec 14 at 5:30 PM (in 4d 2h)",
+         "weekly reset shows the calendar date and brackets with days and hours")
+    T.eq(phrase(session, at: now.addingTimeInterval(60), zone: india), "Resets today at 8:00 PM (in 4h 29m)",
+         "a later render updates only the time remaining for the same reset")
+    T.eq(phrase(now, at: now, zone: india), "Reset due today at 3:30 PM (awaiting update)",
+         "the elapsed reset is described without a stale positive countdown")
+    T.eq(phrase(nil, at: now, zone: india), "Reset time not reported", "missing reset is stated")
+    for seconds in [Double.nan, .infinity, .greatestFiniteMagnitude] {
+        T.eq(phrase(Date(timeIntervalSince1970: seconds), at: now, zone: india),
+             "Reset time not reported", "malformed dates cannot crash the menu or invent a reset")
+    }
+    T.eq(Format.countdown(to: now.addingTimeInterval(59.75), now: now), "in under a minute",
+         "fractions do not advance the minute threshold early")
+    T.eq(Format.countdown(to: now.addingTimeInterval(86_399.75), now: now), "in 23h 59m",
+         "fractions do not advance the day threshold early")
+    T.eq(Format.countdown(to: now.addingTimeInterval(86_400), now: now), "in 1d",
+         "an exact day does not display a trailing zero-hour component")
+
+    let beforeMidnight = iso.date(from: "2026-12-10T18:25:00Z")!
+    T.eq(phrase(beforeMidnight.addingTimeInterval(600), at: beforeMidnight, zone: india),
+         "Resets Fri, Dec 11 at 12:05 AM (in 10m)", "local midnight rolls the calendar date forward")
+    let beforeDST = iso.date(from: "2026-03-08T06:55:00Z")!
+    T.eq(phrase(beforeDST.addingTimeInterval(600), at: beforeDST, zone: TimeZone(identifier: "America/New_York")!),
+         "Resets today at 3:05 AM (in 10m)", "clock changes do not distort elapsed time")
+
+    let invalidReset = Parsing.openAIUsage(json: chatGPTPayload([
+        "primary_window": ["used_percent": 7, "reset_after_seconds": "inf"],
+    ]))
+    T.isNil(invalidReset?.windows.first?.resetsAt, "a nonfinite relative reset is rejected by the parser")
+    T.eq(invalidReset?.windows.first?.usedPercent, 7, "a bad reset does not hide real usage")
 }
 
 // ---------------------------------------------------------------------------
@@ -249,12 +362,14 @@ T.group("severity") {
     T.check(limitedSection.rows.first?.primary.contains("100% used") == true,
             "limit state renders the session as 100% used")
 
-    let datedWindow = Window(label: "Session (5h)", usedPercent: 7, resetsAt: Date(timeIntervalSince1970: 1_700_000_000),
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let datedWindow = Window(label: "Session (5h)", usedPercent: 7, resetsAt: now.addingTimeInterval(960),
                              duration: 18_000)
-    let datedRow = MenuText.row(for: datedWindow, now: Date(timeIntervalSince1970: 1_700_000_000))
-    T.check(datedRow.primary.contains("7% used"), "time progress never changes quota usage")
-    T.check(datedRow.secondary?.contains("resets") == true && !datedRow.primary.contains("Time"),
-            "time track adds no redundant text line to the menu diagnostic")
+    let datedRow = MenuText.row(for: datedWindow, now: now)
+    T.check(datedRow.primary.contains("Session (5h)") && datedRow.primary.hasSuffix("7% used"),
+            "the formatted countdown preserves the quota label and value")
+    T.check(datedRow.secondary?.contains("Resets") == true && datedRow.secondary?.hasSuffix("(in 16m)") == true,
+            "the rendered reset line keeps the reset time and the remaining time together")
 
     T.check(!MenuUpdatePolicy.shouldRebuildAfterRefresh(menuIsOpen: true),
             "a refresh never resizes an open menu")
@@ -287,7 +402,7 @@ T.group("tooltip") {
     T.check(tip.contains("Claude Session (5h): 38% used"), "claude session line")
     T.check(tip.contains("Claude Weekly (7d): 21% used"), "claude weekly line")
     T.check(tip.contains("ChatGPT Weekly (7d): 7% used"), "chatgpt weekly line")
-    T.eq(MenuText.section(for: chatgpt).header, "CHATGPT", "plan label is not rendered in the menu")
+    T.eq(MenuText.section(for: chatgpt).header, "CODEX · CHATGPT PLAN", "the menu identifies the quota source")
 
     let disconnected = ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil)
     T.check(MenuText.tooltip([disconnected]).contains("not connected"),

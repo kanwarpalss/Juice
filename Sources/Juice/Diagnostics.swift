@@ -7,7 +7,7 @@ enum Diagnostics {
 
     /// Polls every provider once and prints the exact menu contents.
     static func dumpAndExit() -> Never {
-        let providers: [UsageProvider] = [AnthropicProvider(), OpenAIProvider()]
+        let providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]
         var snapshots: [ProviderSnapshot] = []
         let group = DispatchGroup()
         let lock = NSLock()

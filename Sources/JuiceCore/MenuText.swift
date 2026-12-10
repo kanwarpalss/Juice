@@ -21,8 +21,16 @@ public enum MenuText {
     /// Width the window label is padded to, so the bars line up in a column.
     static let labelWidth = 17
 
+    public static func providerTitle(_ name: String) -> String {
+        name == "ChatGPT" ? "Codex · ChatGPT plan" : name
+    }
+
+    public static func checkedLabel(at date: Date) -> String {
+        "Checked \(Format.clockTime(date))"
+    }
+
     public static func section(for snapshot: ProviderSnapshot, now: Date = Date()) -> Section {
-        let header = snapshot.name.uppercased()
+        let header = providerTitle(snapshot.name).uppercased()
 
         var rows: [Row] = []
         switch snapshot.state {

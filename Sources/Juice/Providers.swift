@@ -23,7 +23,7 @@ final class AnthropicProvider: UsageProvider {
 
     func fetch(completion: @escaping (ProviderState) -> Void) {
         guard let token = Keychain.read(account: Keychain.anthropicAccount) else {
-            completion(.notConnected("Not connected. Run `claude setup-token`, then use “Connect Claude…”."))
+            completion(.notConnected("Not connected."))
             return
         }
 
