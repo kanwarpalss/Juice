@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-08-10
+**Last updated:** 2026-12-10
 
 ---
 
@@ -13,10 +13,8 @@ A native macOS menu-bar app. A puppy paw sits in the menu bar. Click it to see:
 - **Claude** — session (5-hour) window *and* weekly (7-day) window, each with % used
   and the exact date/time it expires. A small darker-neutral track on the reset line shows
   how much of the period has elapsed. Weekly Opus cap shown too when the account has one.
-- **ChatGPT** — weekly window with % used, a right-aligned elapsed-period track, and expiry.
-
-Session usage is Claude-only by design: OpenAI's consumer quotas are weekly, so there is
-no 5-hour window to show.
+- **ChatGPT** — Codex usage on a ChatGPT plan, with % used, a right-aligned elapsed-period
+  track, and expiry. Codex can report both 5-hour and 7-day windows (see K6).
 
 ## 2. Why it exists
 
@@ -67,7 +65,9 @@ stored in the macOS Keychain under service `PuppyBar` / account `anthropic-oauth
 `GET https://chatgpt.com/backend-api/wham/usage` with the access token from
 `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). The file is re-read on every poll so
 background token refreshes by the ChatGPT/Codex app are picked up without a restart.
-Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`, `reset_at`.
+Returns `rate_limit.primary_window` and, when available, `secondary_window` with
+`used_percent`, `limit_window_seconds`, and `reset_at`. The reported duration identifies
+the window. The Codex CLI exposes a reference readout through `account/rateLimits/read`.
 
 ## 5. Decisions Log
 
@@ -78,7 +78,7 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
 | D3 | Claude token pasted by the user into a Keychain-backed window | Scraping browser cookies / Claude.app's Electron Safe Storage | Cookie scraping is fragile and invasive. Nothing on this machine exposes a reusable Claude API token — the Keychain entries hold only MCP plugin tokens. |
 | D4 | Tests are a plain executable (`swift run PuppyBarTests`) | XCTest | XCTest ships with Xcode; this machine has Command Line Tools only. Requiring a 15 GB Xcode install to run tests is a worse trade than a 40-line harness. Exits non-zero on failure, so it still gates the build. |
 | D5 | Paw drawn in code as a template image | Shipping a PNG asset | Crisp at any scale, and template mode auto-inverts for light/dark menu bars. |
-| D6 | ChatGPT shows weekly only | Also showing a session window | OpenAI consumer plans are weekly-only; `secondary_window` came back `null` on this account. The parser handles it if it ever appears. |
+| D6 | Initially treat the ChatGPT primary window as weekly | Also showing a session window | The initial implementation expected a single window. A 5-hour primary and 7-day secondary window expose the label bug in K6. |
 | D7 | No desktop notifications in v1 | 80%/95% alerts like AIQuotaBar | `UNUserNotificationCenter` is unreliable for an unsigned, non-notarised local build. Better to ship nothing than a half-working alert. Revisit if the app gets signed. |
 | D8 | Menu bar shows the paw only — no percentage | Worst-case % beside the paw | KP tracks three windows (Claude session, Claude weekly, ChatGPT weekly) and needs all three, so he clicks regardless. One number can't represent three and just adds noise. All three now live in the hover tooltip for a no-click peek. |
 | D9 | Menu items are `isEnabled = true` with `menu.autoenablesItems = false` | Disabled non-interactive items | macOS dims disabled items regardless of the foreground colour set on the attributed title, which made the CLAUDE / CHATGPT headings look greyed out. A nil action keeps them inert while the text renders at full strength. Superseded in practice by D10 for provider content — kept here as the record of the first attempt. |
@@ -95,6 +95,9 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
 | D19 | Show a darker-neutral elapsed-period track at the right of the reset line when the provider supplies both reset time and period length | Add a “Time X% elapsed” line, or guess a progress bar from the reset countdown alone | The track answers how much of the 5-hour or 7-day window has passed without adding vertical clutter or confusing it with quota used. It is absent rather than invented when either input is missing or invalid. |
 
 ## 6. Current State
+
+**2026-12-10 build check:** The existing build passed all 132 checks. K6 records a gap in
+coverage for the full labels of Codex usage rows.
 
 **Working and verified 2026-08-10:**
 - ChatGPT weekly usage — live, real data, no setup required. Verified end-to-end via `--dump`.
@@ -136,6 +139,7 @@ Returns `rate_limit.primary_window` with `used_percent`, `limit_window_seconds`,
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K5 | The rendered menu has still not been inspected as pixels. First attempt: no screen-capture access. Second attempt: `computer-use` request_access couldn't resolve "PuppyBar" (background-only, no Dock icon, not in its known-apps list), so it remains unverified by me. Root causes for greying and resizing were identified and fixed directly (D9–D12), and `--dump` confirms the data layer, but the actual on-screen look and the ⌘V fix specifically need KP's eyes. | Medium — genuinely unverified, not just unproven |
+| K6 | A 5-hour Codex primary window renders as `Weekly (5h)` and a 7-day secondary window renders as `Secondary (7d)`. Derive labels from the reported durations and identify these limits as Codex usage on a ChatGPT plan. Add a regression that checks full rendered rows with both windows. | High — the label can make users read a session figure as their weekly quota |
 
 ## 8. Testing
 
@@ -156,6 +160,10 @@ Everything is in `/Users/kanwar/Code/PuppyBar`. `./build.sh` builds; `./build.sh
 builds, copies to `/Applications`, and relaunches. `--dump` prints the menu to the
 terminal, which is the fastest way to debug without hunting for the paw.
 
+**2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
+the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
+compare complete usage rows. Address K6 before changing the menu layout.
+
 **2026-08-10 handoff (supersedes the earlier "publication deferred" note):** PuppyBar is
 now on GitHub. `origin` is configured, `main` is the default branch, and everything —
 including the compact visual redesign, the elapsed-period tracks, and `AGENTS.md` — is
@@ -171,10 +179,6 @@ through correctly once the token is connected. The parser treats bare `1` as ful
 the remaining open question is first-party live-header capture on this Mac. **K5 is also
 still open**: the rendered menu has never been checked as actual pixels and needs KP's
 eyes, particularly the ⌘V fix in the Connect window.
-
-**Next session should start by confirming K1** — whether the Claude numbers came through
-correctly once the token is connected. The parser now treats bare `1` as fully used; the
-remaining open question is only first-party live-header capture on this Mac.
 
 ## 10. Deployment
 
