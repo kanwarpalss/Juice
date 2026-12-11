@@ -1,6 +1,14 @@
 import AppKit
 import PuppyBarCore
 
+/// One system-font scale for the menu and connection window.
+enum AppTypography {
+    static let title = NSFont.systemFont(ofSize: 16, weight: .semibold)
+    static let provider = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    static let usage = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    static let body = NSFont.systemFont(ofSize: 12)
+}
+
 /// One provider's block of content (header, windows or a message), used as an
 /// NSMenuItem's custom view.
 ///
@@ -41,13 +49,13 @@ final class ProviderSectionView: NSView {
         let contentWidth = Self.width - hPad * 2
         var y: CGFloat = 10
 
-        let heading = plainLabel(MenuText.providerTitle(snapshot.name), font: .systemFont(ofSize: 14, weight: .semibold),
+        let heading = plainLabel(MenuText.providerTitle(snapshot.name), font: AppTypography.provider,
                                  color: .labelColor, x: hPad, y: y, width: contentWidth - 116, height: 18)
         addSubview(heading)
         if case .ok = snapshot.state, let checkedAt = snapshot.fetchedAt {
-            let checked = plainLabel(MenuText.checkedLabel(at: checkedAt), font: .systemFont(ofSize: 11),
+            let checked = plainLabel(MenuText.checkedLabel(at: checkedAt), font: AppTypography.body,
                                      color: .secondaryLabelColor, x: hPad + contentWidth - 112, y: y + 2,
-                                     width: 112, height: 16)
+                                     width: 112, height: 18)
             checked.alignment = .right
             addSubview(checked)
         }
@@ -55,12 +63,12 @@ final class ProviderSectionView: NSView {
 
         switch snapshot.state {
         case .idle:
-            addSubview(plainLabel("Checking…", font: .systemFont(ofSize: 11.5), color: .tertiaryLabelColor,
-                                  x: hPad, y: y, width: contentWidth, height: 15))
-            y += 15 + 7
+            addSubview(plainLabel("Checking…", font: AppTypography.body, color: .tertiaryLabelColor,
+                                  x: hPad, y: y, width: contentWidth, height: 18))
+            y += 18 + 7
 
         case .notConnected(let message), .failed(let message):
-            let field = wrappingLabel(message, font: .systemFont(ofSize: 12), color: .labelColor,
+            let field = wrappingLabel(message, font: AppTypography.body, color: .labelColor,
                                       x: hPad, y: y, width: contentWidth)
             addSubview(field)
             y += field.frame.height + 5
@@ -80,9 +88,9 @@ final class ProviderSectionView: NSView {
 
         case .ok(_, let windows, _):
             if windows.isEmpty {
-                addSubview(plainLabel("No usage windows reported.", font: .systemFont(ofSize: 12),
-                                      color: .secondaryLabelColor, x: hPad, y: y, width: contentWidth, height: 15))
-                y += 15 + 8
+                addSubview(plainLabel("No usage windows reported.", font: AppTypography.body,
+                                      color: .secondaryLabelColor, x: hPad, y: y, width: contentWidth, height: 18))
+                y += 18 + 8
             }
             for (index, window) in (snapshot.displayedWindows ?? windows).enumerated() {
                 y = addWindowRow(window, top: y, hPad: hPad, contentWidth: contentWidth)
@@ -99,26 +107,26 @@ final class ProviderSectionView: NSView {
         let nameWidth = contentWidth * 0.58
         let percentWidth = contentWidth - nameWidth
 
-        addSubview(plainLabel(window.label, font: .systemFont(ofSize: 12.5, weight: .medium), color: .labelColor,
-                              x: hPad, y: y + 4, width: nameWidth, height: 18))
+        addSubview(plainLabel(window.label, font: AppTypography.body, color: .labelColor,
+                              x: hPad, y: y + 1, width: nameWidth, height: 18))
 
         let percentField = plainLabel(Format.usageLabel(usedPercent: window.usedPercent),
-                                      font: .monospacedDigitSystemFont(ofSize: 16, weight: .semibold), color: .labelColor,
-                                      x: hPad + nameWidth, y: y, width: percentWidth, height: 22)
+                                      font: AppTypography.usage, color: tint,
+                                      x: hPad + nameWidth, y: y, width: percentWidth, height: 19)
         percentField.alignment = .right
         addSubview(percentField)
-        y += 25
+        y += 22
 
         let bar = ProgressBarView(percent: window.usedPercent, color: tint)
         bar.frame = NSRect(x: hPad, y: y, width: contentWidth, height: 5)
         addSubview(bar)
         y += 5 + 5
 
-        let resetLabel = plainLabel("", font: .systemFont(ofSize: 11), color: .secondaryLabelColor,
-                                    x: hPad, y: y, width: contentWidth, height: 16)
+        let resetLabel = plainLabel("", font: AppTypography.body, color: .secondaryLabelColor,
+                                    x: hPad, y: y, width: contentWidth, height: 18)
         resetLabels.append((window.resetsAt, resetLabel))
         addSubview(resetLabel)
-        y += 16
+        y += 18
 
         return y
     }
@@ -173,18 +181,18 @@ final class MenuHeaderView: NSView {
         addSubview(paw)
 
         let title = NSTextField(labelWithString: "PuppyBar")
-        title.font = .systemFont(ofSize: 14, weight: .semibold)
+        title.font = AppTypography.title
         title.textColor = .labelColor
-        title.frame = NSRect(x: 36, y: 10, width: 92, height: 18)
+        title.frame = NSRect(x: 36, y: 8, width: 120, height: 22)
         addSubview(title)
 
         reloadButton.frame = NSRect(x: ProviderSectionView.width - 42, y: 5, width: 28, height: 28)
         addSubview(reloadButton)
 
-        refreshStatus.font = .systemFont(ofSize: 11, weight: .medium)
+        refreshStatus.font = AppTypography.body
         refreshStatus.textColor = .secondaryLabelColor
         refreshStatus.alignment = .right
-        refreshStatus.frame = NSRect(x: ProviderSectionView.width - 162, y: 12, width: 114, height: 15)
+        refreshStatus.frame = NSRect(x: ProviderSectionView.width - 162, y: 10, width: 114, height: 18)
         refreshStatus.isHidden = true
         addSubview(refreshStatus)
     }
@@ -295,11 +303,11 @@ final class MenuActionRowView: NSView {
         button.isBordered = false
         button.focusRingType = .none
         button.alignment = .left
-        button.font = .systemFont(ofSize: 11.5, weight: .medium)
+        button.font = AppTypography.body
         button.contentTintColor = tint
         addSubview(button)
 
-        checkmark.font = .systemFont(ofSize: 13, weight: .semibold)
+        checkmark.font = AppTypography.body
         checkmark.textColor = .secondaryLabelColor
         checkmark.alignment = .right
         checkmark.frame = NSRect(x: width - horizontalInset - 12, y: 5, width: 12, height: 16)

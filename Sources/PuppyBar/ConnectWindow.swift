@@ -5,7 +5,7 @@ import AppKit
 final class ConnectWindowController: NSWindowController, NSWindowDelegate {
 
     private let field = NSSecureTextField()
-    private let status = NSTextField(labelWithString: "")
+    private let status = NSTextField(wrappingLabelWithString: "")
     private let onSaved: () -> Void
 
     init(onSaved: @escaping () -> Void) {
@@ -31,7 +31,7 @@ final class ConnectWindowController: NSWindowController, NSWindowDelegate {
         content.addSubview(paw)
 
         let title = NSTextField(labelWithString: "Paste your Claude token")
-        title.font = .systemFont(ofSize: 16, weight: .semibold)
+        title.font = AppTypography.title
         title.frame = NSRect(x: 76, y: 246, width: 360, height: 22)
         content.addSubview(title)
 
@@ -43,29 +43,31 @@ final class ConnectWindowController: NSWindowController, NSWindowDelegate {
         The token is stored only in your macOS Keychain, under the service “PuppyBar”. \
         It is sent to api.anthropic.com and nowhere else.
         """)
-        help.font = .systemFont(ofSize: 12)
+        help.font = AppTypography.body
         help.textColor = .secondaryLabelColor
         help.frame = NSRect(x: 24, y: 122, width: 412, height: 112)
         content.addSubview(help)
 
         field.placeholderString = "sk-ant-oat…"
         field.frame = NSRect(x: 24, y: 84, width: 412, height: 26)
-        field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        field.font = AppTypography.body
         content.addSubview(field)
 
-        status.font = .systemFont(ofSize: 11)
+        status.font = AppTypography.body
         status.textColor = .secondaryLabelColor
-        status.frame = NSRect(x: 24, y: 56, width: 412, height: 18)
+        status.frame = NSRect(x: 24, y: 50, width: 412, height: 30)
         content.addSubview(status)
 
         let save = NSButton(title: "Save", target: self, action: #selector(save))
         save.bezelStyle = .rounded
+        save.font = AppTypography.body
         save.keyEquivalent = "\r"
         save.frame = NSRect(x: 344, y: 16, width: 92, height: 30)
         content.addSubview(save)
 
         let remove = NSButton(title: "Remove Token", target: self, action: #selector(removeToken))
         remove.bezelStyle = .rounded
+        remove.font = AppTypography.body
         remove.frame = NSRect(x: 24, y: 16, width: 130, height: 30)
         content.addSubview(remove)
     }

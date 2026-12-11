@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 ---
 
@@ -95,8 +95,18 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D19 | Show a darker-neutral elapsed-period track at the right of the reset line when the provider supplies both reset time and period length | Add a “Time X% elapsed” line, or guess a progress bar from the reset countdown alone | The track answers how much of the 5-hour or 7-day window has passed without adding vertical clutter or confusing it with quota used. It is absent rather than invented when either input is missing or invalid. |
 | D21 | Name Codex quota windows by their reported duration | Use primary and secondary slot names as quota meanings | A 5-hour window and a 7-day window keep their correct labels, even if the slots swap. Unknown periods have a neutral label. |
 | D22 | Show one quota bar and put the countdown beside the local reset time in parentheses | Keep the separate elapsed-period bar from D19 | The entire date, time, and remaining duration fit on one readable line. Only the countdown text updates while the menu is open. |
+| D23 | Use one shared system-font scale: PuppyBar 16pt, providers 14pt, usage 13pt, and all supporting text 12pt | Independent sizes, fractional sizes and monospaced numbers across individual views | A clear hierarchy keeps the app coherent. Usage is only slightly larger than its quota label and uses the same severity colour as its bar. The connection window shares the scale; long status messages wrap instead of clipping. |
 
 ## 6. Current State
+
+**2026-12-11:** Installed on the MacBook Pro with a shared system-font scale:
+PuppyBar 16pt, provider headings 14pt, usage 13pt, and quota labels, reset times,
+checked times and actions 12pt. Percentages use their bar's severity colour.
+The connection window uses the same fonts, with two lines for status messages.
+`./build.sh install` passed all 399 checks, including the harness failure self-test.
+The installed binary matches the build, its signature passes validation, and the app
+process is running. Installed `--dump` reads Codex session and weekly windows.
+Claude reconnection remains user-managed on this Mac.
 
 **2026-12-10:** The menu shows a single bar per quota, larger usage values, the last check
 time for each connected provider, and a Claude Usage link when Claude is unavailable.
@@ -154,11 +164,23 @@ the open-menu no-rebuild rule.
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
 
+One-time native typography checks on 2026-12-11 rendered the actual menu views with
+live provider data in light and dark appearances. They checked the shared font family,
+heading hierarchy, complete checked/reset lines before and after a reset, and connection
+validation messages. The measurement check caught the old single-line status overflow
+before the status field was allowed to wrap. These checks supplement the core suite.
+
 ## 9. Handoff
 
 Everything is in `/Users/kanwar/Code/PuppyBar`. `./build.sh` builds; `./build.sh install`
 builds, copies to `/Applications`, and relaunches. `--dump` prints the menu to the
 terminal, which is the fastest way to debug without hunting for the paw.
+
+**2026-12-11 MacBook handoff:** Fresh checkout at `/Users/kanwar/Code/PuppyBar`,
+installed app at `/Applications/PuppyBar.app`. The typography update is installed
+and the app has restarted. Codex connects automatically. To connect Claude, run `claude setup-token`
+and paste the result directly into PuppyBar's **Reconnect Claude…** window.
+Direct desktop inspection timed out; K5's manual interaction check remains open.
 
 **2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
 the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
