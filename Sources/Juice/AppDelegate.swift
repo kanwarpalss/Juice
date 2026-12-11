@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private var refreshTimer: Timer?
     private var countdownTimer: Timer?
+    private var iconTimer: Timer?
     private var connectWindow: ConnectWindowController?
 
     private let providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]
@@ -28,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installMainMenuForTextEditing()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = PawIcon.image()
+        statusItem.button?.image = CartonIcon.image()
         statusItem.button?.imagePosition = .imageOnly // no reserved space for a title we never set
         statusItem.button?.toolTip = "Juice — AI usage at a glance"
 
@@ -40,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         rebuildMenu()
 
+        updateStatusTitle()
+        iconTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.updateStatusTitle() // Expired/stale data becomes unknown even with the menu closed.
+        }
         performRefresh()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
             // A background tick shouldn't resize the dropdown while it's open on screen;
@@ -102,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items {
             (item.view as? ProviderSectionView)?.updateResetLabels(now: now)
         }
+        updateStatusTitle() // Keep expiry truthful while the menu is being tracked, too.
     }
 
     private func isAnyProviderStale() -> Bool {
@@ -150,10 +156,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// The paw tooltip lists every reported window for a no-click peek.
+    /// The carton and tooltip share the exact same five-hour summary.
     private func updateStatusTitle() {
         let ordered = providers.compactMap { snapshots[$0.name] }
-        statusItem.button?.toolTip = MenuText.tooltip(ordered)
+        let juice = SessionJuice.summarize(ordered)
+        statusItem.button?.image = CartonIcon.image(remainingPercent: juice.remainingPercent)
+        statusItem.button?.toolTip = juice.tooltip + "\n\n" + MenuText.tooltip(ordered)
+        statusItem.button?.setAccessibilityLabel(juice.tooltip)
+        menuHeader?.setRemainingPercent(juice.remainingPercent)
     }
 
     // MARK: - Menu
@@ -162,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let now = Date()
 
-        let header = MenuHeaderView { [weak self] in
+        let header = MenuHeaderView(remainingPercent: SessionJuice.summarize(Array(snapshots.values)).remainingPercent) { [weak self] in
             self?.refreshNow()
         }
         header.setRefreshing(isRefreshing)

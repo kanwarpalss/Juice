@@ -26,7 +26,7 @@ or anything requiring `xcodebuild` — it will not build. See Decision D4 in SPE
 ```
 
 Use it instead of guessing. It renders from the same `MenuText` source as the real menu,
-so if it is right, the menu is right. `--paw <path> [size]` writes the icon to a PNG.
+so if it is right, the menu is right. `--icon <path> [size] [remaining|unknown]` writes a template PNG; `--app-icon <path> [size]` writes the Finder artwork.
 
 ## Invariants
 
@@ -40,6 +40,10 @@ so if it is right, the menu is right. `--paw <path> [size]` writes the icon to a
   No empty rows, no swallowed exceptions.
 - **Secrets live in the Keychain only.** Never write a token to a file, a log, or a
   `--dump` output. `Keychain.swift` is the only place that touches them.
+
+- **The carton is a five-hour summary.** `SessionJuice` is the only aggregation source.
+  Weekly quotas never influence its fill. Unknown, expired or stale readings must not
+  become a fake zero or refill. Preserve the legacy bundle/Keychain IDs during renames.
 
 ## Scope
 

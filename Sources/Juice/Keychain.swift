@@ -6,6 +6,7 @@ import Security
 /// The Claude token is *never* stored in a file, never logged, and never leaves
 /// this machine except in the Authorization header to api.anthropic.com.
 enum Keychain {
+    // Compatibility identifier: preserve existing Claude connections after the rename.
     static let service = "Juice"
     static let anthropicAccount = "anthropic-oauth-token"
 

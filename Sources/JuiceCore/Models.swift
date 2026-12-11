@@ -50,7 +50,7 @@ public struct ProviderSnapshot: Equatable {
         guard case let .ok(_, windows, rateLimited) = state else { return nil }
         guard name == "Claude", rateLimited else { return windows }
         return windows.map { window in
-            guard window.label == "Session (5h)" else { return window }
+            guard window.duration == 18_000 || window.label == "Session (5h)" else { return window }
             return Window(label: window.label, usedPercent: 100, resetsAt: window.resetsAt,
                           duration: window.duration)
         }

@@ -8,7 +8,8 @@
 
 ## 1. What it is
 
-A native macOS menu-bar app. A puppy paw sits in the menu bar. Click it to see:
+A native macOS menu-bar app. A small juice carton shows the average remaining
+five-hour session allowance. Click it to see:
 
 - **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
 - **Codex** — quota usage on a ChatGPT plan. The reported duration identifies each window.
@@ -30,14 +31,15 @@ Sources/
     Parsing.swift     Anthropic headers + ChatGPT JSON -> Window
     Format.swift      Every percentage, bar, countdown and date string (ARCH-04)
     MenuText.swift    Every rendered line — menu and --dump share this
+    SessionJuice.swift Fresh five-hour aggregation shared by icon and tooltip
   Juice/         The app.
-    main.swift        Entry point + --dump / --paw flags
+    main.swift        Entry point + --dump / --icon / --app-icon flags
     AppDelegate.swift NSStatusItem, menu, polling, Launch at Login
     Providers.swift   AnthropicProvider, OpenAIProvider
     Keychain.swift    Juice's own Keychain drawer
     ConnectWindow.swift  Where the Claude token is pasted
-    PawIcon.swift     The paw, drawn in code
-    Diagnostics.swift --dump and --paw implementations
+    CartonIcon.swift  Template carton + colourful Finder artwork, drawn in code
+    Diagnostics.swift Usage dump + exact-pixel icon export
   JuiceTests/    Test suite as a plain executable (see Decision D4)
 ```
 
@@ -59,7 +61,8 @@ come from the **response headers**, not the body:
 | `anthropic-ratelimit-unified-7d-opus-utilization` | weekly Opus cap, when present |
 
 Auth: a token from `claude setup-token`, pasted by the user into the Connect window,
-stored in the macOS Keychain under service `Juice` / account `anthropic-oauth-token`.
+stored in the macOS Keychain under the compatibility service `Juice` / account
+`anthropic-oauth-token`. The service remains unchanged through the Juice rename.
 
 ### ChatGPT
 `GET https://chatgpt.com/backend-api/wham/usage` with the access token from
@@ -97,48 +100,21 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D22 | Show one quota bar and put the countdown beside the local reset time in parentheses | Keep the separate elapsed-period bar from D19 | The entire date, time, and remaining duration fit on one readable line. Only the countdown text updates while the menu is open. |
 | D23 | Use one shared system-font scale: Juice 16pt, providers 14pt, usage 13pt, and all supporting text 12pt | Independent sizes, fractional sizes and monospaced numbers across individual views | A clear hierarchy keeps the app coherent. Usage is only slightly larger than its quota label and uses the same severity colour as its bar. The connection window shares the scale; long status messages wrap instead of clipping. |
 
+| D24 | Rename the product, repository, executables, targets and checkout folders to Juice; retain the hidden bundle ID and Keychain service | Replacing identifiers or moving credentials as part of the visual rename | Existing connections and app identity must survive. The legacy identifiers are compatibility keys, not user-facing branding. |
+| D25 | Carton fill is the equal average percentage remaining across available five-hour provider sessions | Summing percentages, including weekly limits or treating missing data as empty | Separate provider allowances are not transferable. The tooltip names each contribution and unavailable provider. Stale data over ten minutes and expired resets are unavailable. Supersedes D8's static paw. |
+| D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
+
 ## 6. Current State
 
-**2026-12-11:** Installed on the MacBook Pro with a shared system-font scale:
-Juice 16pt, provider headings 14pt, usage 13pt, and quota labels, reset times,
-checked times and actions 12pt. Percentages use their bar's severity colour.
-The connection window uses the same fonts, with two lines for status messages.
-`./build.sh install` passed all 399 checks, including the harness failure self-test.
-The installed binary matches the build, its signature passes validation, and the app
-process is running. Installed `--dump` reads Codex session and weekly windows.
-Claude reconnection remains user-managed on this Mac.
+**2026-12-11:** The product is Juice. Swift targets and executable are `Juice`,
+`JuiceCore` and `JuiceTests`. The carton uses the same `SessionJuice` summary as its
+tooltip and accessibility description. It refreshes after polls, every 30 seconds
+while closed, and during the open-menu countdown update. It never guesses a refill.
 
-**2026-12-10:** The menu shows a single bar per quota, larger usage values, the last check
-time for each connected provider, and a Claude Usage link when Claude is unavailable.
-The countdown is recomputed on opening and refreshed while the menu is open. The existing
-duration-label correction from `bb4b80e` is integrated. All 399 checks pass.
-
-**Working and verified 2026-08-10:**
-- ChatGPT weekly usage — live, real data, no setup required. Verified end-to-end via `--dump`.
-- Paw icon renders correctly at 18px (menu bar) and 256px.
-- 132 automated checks pass, including a harness self-test that proves failures are detected.
-- `.app` builds and installs without Xcode.
-- Claude values `0` through `1`, including a bare `1`, now render as fractions; a full
-  session displays as 100% used. The menu is narrower and denser, with neutral provider
-  headings and no redundant separator before Quit.
-- A Claude HTTP 429 now renders the session as `100% used` and removes the redundant
-  “Limit reached” row, while leaving the independently tracked weekly usage unchanged.
-- Claude and ChatGPT are now clear section headings; quota rows are visually subordinate,
-  calm usage uses a darker green, and reconnect actions appear only inside a disconnected
-  provider section. Launch at Login uses a right-aligned tick. Menu refreshes stage their
-  redraw until after the menu closes, so its size cannot change mid-glance.
-- Every provider now consistently shows percentage used; Refresh, Launch at Login, and
-  Quit Juice use equal-strength footer text.
-- ChatGPT's plan label is intentionally hidden. Every custom Refresh, Launch at Login,
-  Quit, and reconnect row now gives clear animated hover feedback.
-- The top strip is now Juice, its refresh age, and a reload icon that starts a fresh
-  parallel poll. Claude and ChatGPT headings use purple and teal respectively.
-- Each quota has a compact, darker-neutral elapsed-period bar on the right of its reset
-  line when both the reset time and period length are available.
-- **Published to GitHub.** `origin` = https://github.com/kanwarpalss/Juice (public).
-  `main` is the default branch at `04dc0dc`, confirmed by `git ls-remote` matching
-  `git rev-parse main`. A pre-publication scan of every tracked file found no tokens,
-  keys, or `.env`; `.gitignore` keeps `.build/`, `dist/`, `*.png` and `.DS_Store` out.
+The 16/14/13/12 system-font scale remains consistent across the menu and connection
+window. All 445 core checks pass, including the deliberate failure self-test.
+Native renders cover live usage rows in light/dark appearances and carton fill states
+at 18px and 36px. Installation on both Macs is the final release check.
 
 ## 7. Known Issues
 
@@ -152,14 +128,16 @@ duration-label correction from `bb4b80e` is integrated. All 399 checks pass.
 
 ## 8. Testing
 
-`swift run JuiceTests` — 399 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 445 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
 Claude value, near-full display rounding, conflicting duplicate header casing, exhausted
 session display, swapped Codex slots, unknown or malformed durations, complete quota and
 reset lines, local midnight, daylight saving time, expired and missing reset times, and
-the open-menu no-rebuild rule.
+the open-menu no-rebuild rule. Session-summary checks add mixed providers, duplicate
+windows/snapshots, newest-error precedence, non-finite values, stale/expired readings,
+missing resets, exact five-hour duration selection, and truthful partial-data tooltips.
 
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
@@ -172,36 +150,28 @@ before the status field was allowed to wrap. These checks supplement the core su
 
 ## 9. Handoff
 
-Everything is in `/Users/kanwar/Code/Juice`. `./build.sh` builds; `./build.sh install`
-builds, copies to `/Applications`, and relaunches. `--dump` prints the menu to the
-terminal, which is the fastest way to debug without hunting for the paw.
+Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
+`./build.sh` tests and builds; `./build.sh install` installs and launches.
+`/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
+the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
-**2026-12-11 MacBook handoff:** Fresh checkout at `/Users/kanwar/Code/Juice`,
-installed app at `/Applications/Juice.app`. The typography update is installed
-and the app has restarted. Codex connects automatically. To connect Claude, run `claude setup-token`
-and paste the result directly into Juice's **Reconnect Claude…** window.
-Direct desktop inspection timed out; K5's manual interaction check remains open.
-
-**2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
-the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
-compare complete usage rows. The same reset formatter supplies the native menu and `--dump`.
-An existing Claude connection is read from the local Keychain on each poll.
-
-**2026-08-10 handoff (supersedes the earlier "publication deferred" note):** Juice is
-now on GitHub. `origin` is configured, `main` is the default branch, and everything —
-including the compact visual redesign, the elapsed-period tracks, and `AGENTS.md` — is
-pushed at `04dc0dc`. The working tree is clean.
-
-Branch state to be aware of: the main worktree at `/Users/kanwar/Code/Juice` is still
-checked out on `codex/elapsed-period-tracks`, which now points at the same commit as
-`main`. That branch and `claude/juice-git-push-02eecd` are both fully merged and safe
-to delete; nothing is lost by doing so. A second worktree lives under `.claude/worktrees/`.
+Direct desktop inspection previously timed out; K5's manual interaction check remains
+open. Native offscreen views and installed process/diagnostic checks supplement it.
 
 ## 10. Deployment
 
-Install per Mac with `./build.sh install` from that Mac's checkout of `main`. The app runs
-in the macOS menu bar of the signed-in user session. "Launch at Login" is a menu toggle
-(`SMAppService`) that requires the app in `/Applications`.
+This is a native app installed independently on the MacBook Pro and Mac Mini, with
+no pm2 service or web port. The Mini is reached through the existing `macmini` SSH alias.
+The repository is `https://github.com/kanwarpalss/Juice`; each checkout lives at
+`/Users/kanwar/Code/Juice` and each app at `/Applications/Juice.app`.
+
+Install from that machine's clean `main` with `./build.sh install`. The installer runs
+the full suite, assembles the complete ICNS set, signs and checks the bundle before
+stopping either app. Previous bundles are moved to
+`~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
+The stable bundle ID `com.kanwar.juice` and Keychain service `Juice` intentionally
+preserve existing app identity and credentials. Do not rename those compatibility keys.
+"Launch at Login" remains the existing `SMAppService` toggle.
 
 ## 11. Provenance
 
