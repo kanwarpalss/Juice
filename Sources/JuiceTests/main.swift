@@ -1,5 +1,5 @@
 import Foundation
-import PuppyBarCore
+import JuiceCore
 
 // ---------------------------------------------------------------------------
 // TEST-12: prove the harness can fail before trusting any green it reports.
@@ -409,7 +409,74 @@ T.group("tooltip") {
             "disconnected provider says so rather than vanishing")
     T.check(MenuText.tooltip([ProviderSnapshot(name: "Claude", state: .failed("x"), fetchedAt: nil)])
         .contains("couldn't check"), "failed provider says so")
-    T.eq(MenuText.tooltip([]), "PuppyBar", "empty tooltip falls back to the app name")
+    T.eq(MenuText.tooltip([]), "Juice", "empty tooltip falls back to the app name")
+}
+
+// Five-hour carton fill: unavailable is different from an exhausted allowance.
+T.group("session-juice") {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let reset = now.addingTimeInterval(3600)
+    func w(_ used: Double, duration: TimeInterval? = 18_000, resetAt: Date? = nil) -> Window {
+        Window(label: "Session (5h)", usedPercent: used, resetsAt: resetAt ?? reset, duration: duration)
+    }
+    func s(_ name: String, _ windows: [Window], at: Date? = nil, limited: Bool = false) -> ProviderSnapshot {
+        ProviderSnapshot(name: name, state: .ok(planLabel: nil, windows: windows, rateLimited: limited), fetchedAt: at ?? now)
+    }
+    func value(_ snapshots: [ProviderSnapshot], at: Date? = nil) -> Double? {
+        SessionJuice.summarize(snapshots, now: at ?? now).remainingPercent
+    }
+    T.isNil(value([]), "missing data is unknown, never empty")
+    T.isNil(value([s("Claude", [])]), "no windows means unknown")
+    T.eq(value([s("Claude", [w(0)])]), 100, "unused session fills the carton")
+    T.eq(value([s("Claude", [w(100)])]), 0, "exhausted session empties it")
+    for used in [140.0, Double.greatestFiniteMagnitude] {
+        T.eq(value([s("Claude", [w(used)])]), 0, "over-limit remains empty without overflow")
+    }
+    for used in [-0.001, Double.nan, .infinity, -.infinity] {
+        T.isNil(value([s("Claude", [w(used)])]), "invalid usage is unavailable")
+    }
+    for duration in [TimeInterval?.none, 604_800, 17_999, 18_001, .nan, .infinity] {
+        T.isNil(value([s("Claude", [w(0, duration: duration)])]), "only exact five-hour durations qualify")
+    }
+    let claude = s("Claude", [w(20)])
+    let codex = s("ChatGPT", [w(80), w(100, duration: 604_800)])
+    T.eq(value([claude, codex]), 50, "average remaining ignores weekly allowance")
+    T.eq(value([codex, claude]), 50, "provider order cannot change fill")
+    T.eq(value([s("Claude", [w(20), w(80)]), codex]), 20, "most constrained session counts once per provider")
+    T.eq(value(Array(repeating: claude, count: 10_000) + [codex]), 50, "duplicates do not overweight one provider")
+    T.eq(value([s("Claude", [w(1)], limited: true)]), 0, "Claude 429 overrides contradictory headers")
+    let renamedSession = Window(label: "Usage (5h)", usedPercent: 1, resetsAt: reset, duration: 18_000)
+    let limited = s("Claude", [renamedSession], limited: true)
+    T.eq(value([limited]), 0, "rate-limited session is identified by duration")
+    T.eq(limited.displayedWindows?.first?.usedPercent, 100, "menu row agrees with carton for differently labelled session")
+    for date in [now, now.addingTimeInterval(-1), Date(timeIntervalSince1970: .nan)] {
+        T.isNil(value([s("Claude", [w(0, resetAt: date)])]), "invalid or expired reset becomes unknown")
+    }
+    let noReset = Window(label: "Session (5h)", usedPercent: 40, resetsAt: nil, duration: 18_000)
+    T.eq(value([s("Claude", [noReset])]), 60, "fresh measured allowance survives missing reset")
+    T.eq(value([s("Claude", [noReset], at: now.addingTimeInterval(-600))]), 60, "freshness boundary is inclusive")
+    T.isNil(value([s("Claude", [noReset], at: now.addingTimeInterval(-601))]), "stale allowance is unknown")
+    T.isNil(value([s("Claude", [noReset], at: now.addingTimeInterval(6))]), "future-dated snapshot is unknown")
+    T.isNil(value([ProviderSnapshot(name: "Claude", state: claude.state, fetchedAt: nil)]), "undated data is unknown")
+    T.isNil(value([s("Other", [w(0)])]), "unrequested provider cannot influence summary")
+    let failed = ProviderSnapshot(name: "Claude", state: .failed("offline"), fetchedAt: now.addingTimeInterval(1))
+    T.isNil(value([claude, failed]), "new failure supersedes an old success")
+    T.isNil(value([failed, claude]), "failure precedence is independent of order")
+    let tied = ProviderSnapshot(name: "Claude", state: .failed("offline"), fetchedAt: now)
+    T.isNil(value([tied, claude]), "same-time contradiction is unknown")
+    T.isNil(value([claude, tied]), "same-time contradiction is order independent")
+    T.eq(value([s("Claude", [w(30)], at: now.addingTimeInterval(-1)), claude]), 80, "latest reading wins")
+    T.isNil(value([claude], at: reset), "icon becomes unknown at reset without a new fetch")
+    for maxAge in [0.0, -1, Double.nan, .infinity] {
+        T.isNil(SessionJuice.summarize([claude], now: now, maxAge: maxAge).remainingPercent, "bad freshness configuration is unavailable")
+    }
+    let both = SessionJuice.summarize([claude, codex], now: now)
+    T.check(both.tooltip.contains("50% average remaining"), "tooltip names the average")
+    T.check(both.tooltip.contains("Codex: 20% remaining") && both.tooltip.contains("Claude: 80% remaining"), "tooltip explains each contribution")
+    let partial = SessionJuice.summarize([codex], now: now)
+    T.check(partial.tooltip.contains("one provider") && partial.tooltip.contains("Claude: 5h session unavailable"), "partial data names missing provider")
+    let unknown = SessionJuice.summarize([], now: now)
+    T.check(unknown.tooltip.contains("unavailable") && !unknown.tooltip.contains("0%"), "unknown never masquerades as zero")
 }
 
 T.report()

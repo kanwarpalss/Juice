@@ -1,7 +1,7 @@
 import AppKit
 
 /// Where the Claude token gets pasted. Deliberately the only place a secret is typed:
-/// the value goes straight from this secure field into PuppyBar's Keychain entry.
+/// the value goes straight from this secure field into Juice's Keychain entry.
 final class ConnectWindowController: NSWindowController, NSWindowDelegate {
 
     private let field = NSSecureTextField()
@@ -26,9 +26,9 @@ final class ConnectWindowController: NSWindowController, NSWindowDelegate {
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        let paw = NSImageView(image: PawIcon.filled(size: 40, color: .controlAccentColor))
-        paw.frame = NSRect(x: 24, y: 232, width: 40, height: 40)
-        content.addSubview(paw)
+        let carton = NSImageView(image: CartonIcon.artwork(size: 40))
+        carton.frame = NSRect(x: 24, y: 232, width: 40, height: 40)
+        content.addSubview(carton)
 
         let title = NSTextField(labelWithString: "Paste your Claude token")
         title.font = AppTypography.title
@@ -40,7 +40,7 @@ final class ConnectWindowController: NSWindowController, NSWindowDelegate {
         2. Sign in when the browser opens, then copy the token it prints.
         3. Paste it below.
 
-        The token is stored only in your macOS Keychain, under the service “PuppyBar”. \
+        The token is stored only in your macOS Keychain. \
         It is sent to api.anthropic.com and nowhere else.
         """)
         help.font = AppTypography.body

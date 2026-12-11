@@ -1,6 +1,6 @@
 import Foundation
 
-/// Every line PuppyBar shows, built in exactly one place.
+/// Every line Juice shows, built in exactly one place.
 /// The menu and the `--dump` diagnostic both render from here, so they cannot drift. (ARCH-04)
 public enum MenuText {
 
@@ -86,6 +86,6 @@ public enum MenuText {
                 lines.append("\(snapshot.name): checking…")
             }
         }
-        return lines.isEmpty ? "PuppyBar" : lines.joined(separator: "\n")
+        return lines.isEmpty ? "Juice" : lines.joined(separator: "\n")
     }
 }

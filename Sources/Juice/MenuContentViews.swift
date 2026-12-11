@@ -1,5 +1,5 @@
 import AppKit
-import PuppyBarCore
+import JuiceCore
 
 /// One system-font scale for the menu and connection window.
 enum AppTypography {
@@ -165,22 +165,23 @@ final class ProviderSectionView: NSView {
     }
 }
 
-/// The fixed-height top strip shows the paw and the manual refresh action.
+/// The fixed-height top strip shows the carton and the manual refresh action.
 final class MenuHeaderView: NSView {
     static let height: CGFloat = 38
     private let refreshStatus = NSTextField(labelWithString: "Refreshing…")
     private let reloadButton: MenuReloadButton
+    private let carton = NSImageView()
 
-    init(action: @escaping () -> Void) {
+    init(remainingPercent: Double? = nil, action: @escaping () -> Void) {
         self.reloadButton = MenuReloadButton(action: action)
         super.init(frame: NSRect(x: 0, y: 0, width: ProviderSectionView.width, height: Self.height))
 
-        let paw = NSImageView(image: PawIcon.image(size: 15))
-        paw.contentTintColor = .systemBrown
-        paw.frame = NSRect(x: ProviderSectionView.horizontalInset, y: 11, width: 15, height: 16)
-        addSubview(paw)
+        carton.image = CartonIcon.image(remainingPercent: remainingPercent, size: 18)
+        carton.contentTintColor = .labelColor
+        carton.frame = NSRect(x: ProviderSectionView.horizontalInset, y: 10, width: 18, height: 18)
+        addSubview(carton)
 
-        let title = NSTextField(labelWithString: "PuppyBar")
+        let title = NSTextField(labelWithString: "Juice")
         title.font = AppTypography.title
         title.textColor = .labelColor
         title.frame = NSRect(x: 36, y: 8, width: 120, height: 22)
@@ -198,6 +199,10 @@ final class MenuHeaderView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    func setRemainingPercent(_ percent: Double?) {
+        carton.image = CartonIcon.image(remainingPercent: percent)
+    }
 
     func setRefreshing(_ refreshing: Bool) {
         refreshStatus.isHidden = !refreshing

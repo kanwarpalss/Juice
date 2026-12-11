@@ -1,7 +1,7 @@
 import Foundation
-import PuppyBarCore
+import JuiceCore
 
-/// Anything PuppyBar can poll.
+/// Anything Juice can poll.
 protocol UsageProvider {
     var name: String { get }
     func fetch(completion: @escaping (ProviderState) -> Void)
@@ -126,7 +126,7 @@ final class OpenAIProvider: UsageProvider {
         request.timeoutInterval = 20
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("PuppyBar/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("Juice/1.0", forHTTPHeaderField: "User-Agent")
         if let accountID { request.setValue(accountID, forHTTPHeaderField: "chatgpt-account-id") }
 
         session.dataTask(with: request) { data, response, error in
@@ -148,7 +148,7 @@ final class OpenAIProvider: UsageProvider {
             }
             guard let json = try? JSONSerialization.jsonObject(with: data),
                   let usage = Parsing.openAIUsage(json: json) else {
-                completion(.failed("ChatGPT returned a shape PuppyBar didn't recognise."))
+                completion(.failed("ChatGPT returned a shape Juice didn't recognise."))
                 return
             }
             completion(.ok(planLabel: usage.planLabel, windows: usage.windows, rateLimited: usage.rateLimited))

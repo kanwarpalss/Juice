@@ -1,4 +1,4 @@
-# PuppyBar — SPEC
+# Juice — SPEC
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
@@ -8,7 +8,8 @@
 
 ## 1. What it is
 
-A native macOS menu-bar app. A puppy paw sits in the menu bar. Click it to see:
+A native macOS menu-bar app. A small juice carton shows the average remaining
+five-hour session allowance. Click it to see:
 
 - **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
 - **Codex** — quota usage on a ChatGPT plan. The reported duration identifies each window.
@@ -25,20 +26,21 @@ KP runs both Claude and ChatGPT heavily and wants one glanceable answer to
 
 ```
 Sources/
-  PuppyBarCore/     Pure logic — no AppKit. Parsing, formatting, models, menu text.
+  JuiceCore/     Pure logic — no AppKit. Parsing, formatting, models, menu text.
     Models.swift      Window, ProviderState, ProviderSnapshot, Severity
     Parsing.swift     Anthropic headers + ChatGPT JSON -> Window
     Format.swift      Every percentage, bar, countdown and date string (ARCH-04)
     MenuText.swift    Every rendered line — menu and --dump share this
-  PuppyBar/         The app.
-    main.swift        Entry point + --dump / --paw flags
+    SessionJuice.swift Fresh five-hour aggregation shared by icon and tooltip
+  Juice/         The app.
+    main.swift        Entry point + --dump / --icon / --app-icon flags
     AppDelegate.swift NSStatusItem, menu, polling, Launch at Login
     Providers.swift   AnthropicProvider, OpenAIProvider
-    Keychain.swift    PuppyBar's own Keychain drawer
+    Keychain.swift    Juice's own Keychain drawer
     ConnectWindow.swift  Where the Claude token is pasted
-    PawIcon.swift     The paw, drawn in code
-    Diagnostics.swift --dump and --paw implementations
-  PuppyBarTests/    Test suite as a plain executable (see Decision D4)
+    CartonIcon.swift  Template carton + colourful Finder artwork, drawn in code
+    Diagnostics.swift Usage dump + exact-pixel icon export
+  JuiceTests/    Test suite as a plain executable (see Decision D4)
 ```
 
 **Data flow:** timer (5 min) *or* menu-open → both providers fetch in parallel →
@@ -59,7 +61,8 @@ come from the **response headers**, not the body:
 | `anthropic-ratelimit-unified-7d-opus-utilization` | weekly Opus cap, when present |
 
 Auth: a token from `claude setup-token`, pasted by the user into the Connect window,
-stored in the macOS Keychain under service `PuppyBar` / account `anthropic-oauth-token`.
+stored in the macOS Keychain under the compatibility service `PuppyBar` / account
+`anthropic-oauth-token`. The service remains unchanged through the Juice rename.
 
 ### ChatGPT
 `GET https://chatgpt.com/backend-api/wham/usage` with the access token from
@@ -76,7 +79,7 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D1 | Read Claude usage from rate-limit **headers** on a 1-token ping | `/api/oauth/usage` | That endpoint rate-limits so aggressively it can't be polled (anthropics/claude-code#31637). Headers come back on every response, **including 429s**, which is exactly when you most want the number. |
 | D2 | Native Swift + AppKit | Python + rumps (AIQuotaBar's stack) | No Python venv to rot, no runtime deps, real `.app` for Login Items. Machine has Swift 6.1 via Command Line Tools — Xcode not required. |
 | D3 | Claude token pasted by the user into a Keychain-backed window | Scraping browser cookies / Claude.app's Electron Safe Storage | Cookie scraping is fragile and invasive. Nothing on this machine exposes a reusable Claude API token — the Keychain entries hold only MCP plugin tokens. |
-| D4 | Tests are a plain executable (`swift run PuppyBarTests`) | XCTest | XCTest ships with Xcode; this machine has Command Line Tools only. Requiring a 15 GB Xcode install to run tests is a worse trade than a 40-line harness. Exits non-zero on failure, so it still gates the build. |
+| D4 | Tests are a plain executable (`swift run JuiceTests`) | XCTest | XCTest ships with Xcode; this machine has Command Line Tools only. Requiring a 15 GB Xcode install to run tests is a worse trade than a 40-line harness. Exits non-zero on failure, so it still gates the build. |
 | D5 | Paw drawn in code as a template image | Shipping a PNG asset | Crisp at any scale, and template mode auto-inverts for light/dark menu bars. |
 | D6 | Initially treat the ChatGPT primary window as weekly | Also showing a session window | The initial implementation expected a single window. A 5-hour primary and 7-day secondary window expose the label bug in K6. |
 | D7 | No desktop notifications in v1 | 80%/95% alerts like AIQuotaBar | `UNUserNotificationCenter` is unreliable for an unsigned, non-notarised local build. Better to ship nothing than a half-working alert. Revisit if the app gets signed. |
@@ -90,55 +93,28 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D15 | Provider sections use a calm typographic hierarchy and contextual reconnect actions; menu refreshes never rebuild while open | Coloured provider branding, global Connect option, and repainting after an open-menu refresh | Larger neutral provider names anchor the menu; small muted labels and a deeper green keep normal usage quiet. Purple/blue branding competed with severity colours. A reconnect action belongs next to the affected provider. Fresh data is staged until close so the menu cannot jump while being read. |
 | D16 | Every quota is shown as `% used`; all footer actions use the same foreground strength | Mixing “% left” with “% used”, or dimming only Refresh and Quit | A single direction makes all three quotas comparable at a glance. Footer actions are equally interactive, so differing text weights suggested a false disabled state. |
 | D17 | Hide plan labels and animate every actionable custom row on hover | Showing a possibly stale plan name or leaving custom controls without hover feedback | The plan label misrepresented the current subscription. Custom views bypass AppKit’s standard item highlight, so each action row draws a restrained accent-tint fade on mouse enter/exit. |
-| D18 | Put refresh in a fixed PuppyBar header with its age and a reload icon; use playful provider-specific heading tints | A loose Refresh row in the footer and black provider headings | The header makes refresh discoverable without competing with settings. It invokes the existing parallel provider poll, and its refresh age tells KP when the shown values were fetched. Claude's purple and ChatGPT's teal provide lighthearted identity without changing the meaning of quota-severity colours. |
-| D20 | Published to public `kanwarpalss/PuppyBar`; `main` advanced with an ancestor-checked `git branch -f`, and `AGENTS.md` is tracked | Keeping the repo local, or advancing `main` via `git checkout main && git merge` | The repo is a personal tool with no secrets in tracked files (Keychain-only invariant verified by a pre-push scan), so public costs nothing and gives off-machine backup. `branch -f` was chosen because `main` was checked out in no worktree and the fast-forward was proven first — it advances the branch without switching KP's working directory out from under him. `AGENTS.md` is the Codex-facing twin of `.claude/CLAUDE.md`; a rule file that agents must obey belongs in the repo, not outside it (reversing the earlier "must remain outside the commit" note). |
+| D18 | Put refresh in a fixed Juice header with its age and a reload icon; use playful provider-specific heading tints | A loose Refresh row in the footer and black provider headings | The header makes refresh discoverable without competing with settings. It invokes the existing parallel provider poll, and its refresh age tells KP when the shown values were fetched. Claude's purple and ChatGPT's teal provide lighthearted identity without changing the meaning of quota-severity colours. |
+| D20 | Published to public `kanwarpalss/Juice`; `main` advanced with an ancestor-checked `git branch -f`, and `AGENTS.md` is tracked | Keeping the repo local, or advancing `main` via `git checkout main && git merge` | The repo is a personal tool with no secrets in tracked files (Keychain-only invariant verified by a pre-push scan), so public costs nothing and gives off-machine backup. `branch -f` was chosen because `main` was checked out in no worktree and the fast-forward was proven first — it advances the branch without switching KP's working directory out from under him. `AGENTS.md` is the Codex-facing twin of `.claude/CLAUDE.md`; a rule file that agents must obey belongs in the repo, not outside it (reversing the earlier "must remain outside the commit" note). |
 | D19 | Show a darker-neutral elapsed-period track at the right of the reset line when the provider supplies both reset time and period length | Add a “Time X% elapsed” line, or guess a progress bar from the reset countdown alone | The track answers how much of the 5-hour or 7-day window has passed without adding vertical clutter or confusing it with quota used. It is absent rather than invented when either input is missing or invalid. |
 | D21 | Name Codex quota windows by their reported duration | Use primary and secondary slot names as quota meanings | A 5-hour window and a 7-day window keep their correct labels, even if the slots swap. Unknown periods have a neutral label. |
 | D22 | Show one quota bar and put the countdown beside the local reset time in parentheses | Keep the separate elapsed-period bar from D19 | The entire date, time, and remaining duration fit on one readable line. Only the countdown text updates while the menu is open. |
-| D23 | Use one shared system-font scale: PuppyBar 16pt, providers 14pt, usage 13pt, and all supporting text 12pt | Independent sizes, fractional sizes and monospaced numbers across individual views | A clear hierarchy keeps the app coherent. Usage is only slightly larger than its quota label and uses the same severity colour as its bar. The connection window shares the scale; long status messages wrap instead of clipping. |
+| D23 | Use one shared system-font scale: Juice 16pt, providers 14pt, usage 13pt, and all supporting text 12pt | Independent sizes, fractional sizes and monospaced numbers across individual views | A clear hierarchy keeps the app coherent. Usage is only slightly larger than its quota label and uses the same severity colour as its bar. The connection window shares the scale; long status messages wrap instead of clipping. |
+
+| D24 | Rename the product, repository, executables, targets and checkout folders to Juice; retain the hidden bundle ID and Keychain service | Replacing identifiers or moving credentials as part of the visual rename | Existing connections and app identity must survive. The legacy identifiers are compatibility keys, not user-facing branding. |
+| D25 | Carton fill is the equal average percentage remaining across available five-hour provider sessions | Summing percentages, including weekly limits or treating missing data as empty | Separate provider allowances are not transferable. The tooltip names each contribution and unavailable provider. Stale data over ten minutes and expired resets are unavailable. Supersedes D8's static paw. |
+| D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
 
 ## 6. Current State
 
-**2026-12-11:** Installed on the MacBook Pro with a shared system-font scale:
-PuppyBar 16pt, provider headings 14pt, usage 13pt, and quota labels, reset times,
-checked times and actions 12pt. Percentages use their bar's severity colour.
-The connection window uses the same fonts, with two lines for status messages.
-`./build.sh install` passed all 399 checks, including the harness failure self-test.
-The installed binary matches the build, its signature passes validation, and the app
-process is running. Installed `--dump` reads Codex session and weekly windows.
-Claude reconnection remains user-managed on this Mac.
+**2026-12-11:** The product is Juice. Swift targets and executable are `Juice`,
+`JuiceCore` and `JuiceTests`. The carton uses the same `SessionJuice` summary as its
+tooltip and accessibility description. It refreshes after polls, every 30 seconds
+while closed, and during the open-menu countdown update. It never guesses a refill.
 
-**2026-12-10:** The menu shows a single bar per quota, larger usage values, the last check
-time for each connected provider, and a Claude Usage link when Claude is unavailable.
-The countdown is recomputed on opening and refreshed while the menu is open. The existing
-duration-label correction from `bb4b80e` is integrated. All 399 checks pass.
-
-**Working and verified 2026-08-10:**
-- ChatGPT weekly usage — live, real data, no setup required. Verified end-to-end via `--dump`.
-- Paw icon renders correctly at 18px (menu bar) and 256px.
-- 132 automated checks pass, including a harness self-test that proves failures are detected.
-- `.app` builds and installs without Xcode.
-- Claude values `0` through `1`, including a bare `1`, now render as fractions; a full
-  session displays as 100% used. The menu is narrower and denser, with neutral provider
-  headings and no redundant separator before Quit.
-- A Claude HTTP 429 now renders the session as `100% used` and removes the redundant
-  “Limit reached” row, while leaving the independently tracked weekly usage unchanged.
-- Claude and ChatGPT are now clear section headings; quota rows are visually subordinate,
-  calm usage uses a darker green, and reconnect actions appear only inside a disconnected
-  provider section. Launch at Login uses a right-aligned tick. Menu refreshes stage their
-  redraw until after the menu closes, so its size cannot change mid-glance.
-- Every provider now consistently shows percentage used; Refresh, Launch at Login, and
-  Quit PuppyBar use equal-strength footer text.
-- ChatGPT's plan label is intentionally hidden. Every custom Refresh, Launch at Login,
-  Quit, and reconnect row now gives clear animated hover feedback.
-- The top strip is now PuppyBar, its refresh age, and a reload icon that starts a fresh
-  parallel poll. Claude and ChatGPT headings use purple and teal respectively.
-- Each quota has a compact, darker-neutral elapsed-period bar on the right of its reset
-  line when both the reset time and period length are available.
-- **Published to GitHub.** `origin` = https://github.com/kanwarpalss/PuppyBar (public).
-  `main` is the default branch at `04dc0dc`, confirmed by `git ls-remote` matching
-  `git rev-parse main`. A pre-publication scan of every tracked file found no tokens,
-  keys, or `.env`; `.gitignore` keeps `.build/`, `dist/`, `*.png` and `.DS_Store` out.
+The 16/14/13/12 system-font scale remains consistent across the menu and connection
+window. All 445 core checks pass, including the deliberate failure self-test.
+Native renders cover live usage rows in light/dark appearances and carton fill states
+at 18px and 36px. Installation on both Macs is the final release check.
 
 ## 7. Known Issues
 
@@ -152,14 +128,16 @@ duration-label correction from `bb4b80e` is integrated. All 399 checks pass.
 
 ## 8. Testing
 
-`swift run PuppyBarTests` — 399 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 445 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
 Claude value, near-full display rounding, conflicting duplicate header casing, exhausted
 session display, swapped Codex slots, unknown or malformed durations, complete quota and
 reset lines, local midnight, daylight saving time, expired and missing reset times, and
-the open-menu no-rebuild rule.
+the open-menu no-rebuild rule. Session-summary checks add mixed providers, duplicate
+windows/snapshots, newest-error precedence, non-finite values, stale/expired readings,
+missing resets, exact five-hour duration selection, and truthful partial-data tooltips.
 
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
@@ -172,36 +150,28 @@ before the status field was allowed to wrap. These checks supplement the core su
 
 ## 9. Handoff
 
-Everything is in `/Users/kanwar/Code/PuppyBar`. `./build.sh` builds; `./build.sh install`
-builds, copies to `/Applications`, and relaunches. `--dump` prints the menu to the
-terminal, which is the fastest way to debug without hunting for the paw.
+Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
+`./build.sh` tests and builds; `./build.sh install` installs and launches.
+`/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
+the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
-**2026-12-11 MacBook handoff:** Fresh checkout at `/Users/kanwar/Code/PuppyBar`,
-installed app at `/Applications/PuppyBar.app`. The typography update is installed
-and the app has restarted. Codex connects automatically. To connect Claude, run `claude setup-token`
-and paste the result directly into PuppyBar's **Reconnect Claude…** window.
-Direct desktop inspection timed out; K5's manual interaction check remains open.
-
-**2026-12-10 handoff:** Check that the active shell is on the intended Mac before running
-the installer. Use the installed `--dump` and the Codex CLI's `account/rateLimits/read` to
-compare complete usage rows. The same reset formatter supplies the native menu and `--dump`.
-An existing Claude connection is read from the local Keychain on each poll.
-
-**2026-08-10 handoff (supersedes the earlier "publication deferred" note):** PuppyBar is
-now on GitHub. `origin` is configured, `main` is the default branch, and everything —
-including the compact visual redesign, the elapsed-period tracks, and `AGENTS.md` — is
-pushed at `04dc0dc`. The working tree is clean.
-
-Branch state to be aware of: the main worktree at `/Users/kanwar/Code/PuppyBar` is still
-checked out on `codex/elapsed-period-tracks`, which now points at the same commit as
-`main`. That branch and `claude/puppybar-git-push-02eecd` are both fully merged and safe
-to delete; nothing is lost by doing so. A second worktree lives under `.claude/worktrees/`.
+Direct desktop inspection previously timed out; K5's manual interaction check remains
+open. Native offscreen views and installed process/diagnostic checks supplement it.
 
 ## 10. Deployment
 
-Install per Mac with `./build.sh install` from that Mac's checkout of `main`. The app runs
-in the macOS menu bar of the signed-in user session. "Launch at Login" is a menu toggle
-(`SMAppService`) that requires the app in `/Applications`.
+This is a native app installed independently on the MacBook Pro and Mac Mini, with
+no pm2 service or web port. The Mini is reached through the existing `macmini` SSH alias.
+The repository is `https://github.com/kanwarpalss/Juice`; each checkout lives at
+`/Users/kanwar/Code/Juice` and each app at `/Applications/Juice.app`.
+
+Install from that machine's clean `main` with `./build.sh install`. The installer runs
+the full suite, assembles the complete ICNS set, signs and checks the bundle before
+stopping either app. Previous bundles are moved to
+`~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
+The stable bundle ID `com.kanwar.puppybar` and Keychain service `PuppyBar` intentionally
+preserve existing app identity and credentials. Do not rename those compatibility keys.
+"Launch at Login" remains the existing `SMAppService` toggle.
 
 ## 11. Provenance
 

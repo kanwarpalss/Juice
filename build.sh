@@ -1,57 +1,61 @@
 #!/bin/bash
-# Builds PuppyBar.app. No Xcode required — Command Line Tools + Swift is enough.
-#
-#   ./build.sh          build the .app into ./dist
-#   ./build.sh install  build, then copy to /Applications and relaunch
+# Build and install Juice using Command Line Tools; no Xcode required.
 set -euo pipefail
-
 cd "$(dirname "$0")"
-APP="dist/PuppyBar.app"
+APP="dist/Juice.app"
 
 echo "==> Running tests"
-# Gates the build: a failing check exits non-zero and `set -e` stops here.
-swift run PuppyBarTests
-
+swift run JuiceTests
 echo "==> Building release binary"
-swift build -c release --product PuppyBar
+swift build -c release --product Juice
+BIN="$(swift build -c release --product Juice --show-bin-path)/Juice"
 
 echo "==> Assembling $APP"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --product PuppyBar --show-bin-path)/PuppyBar" "$APP/Contents/MacOS/PuppyBar"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist/Juice.iconset
+cp "$BIN" "$APP/Contents/MacOS/Juice"
+for size in 16 32 128 256 512; do
+  "$BIN" --app-icon "dist/Juice.iconset/icon_${size}x${size}.png" "$size"
+  "$BIN" --app-icon "dist/Juice.iconset/icon_${size}x${size}@2x.png" "$((size * 2))"
+done
+iconutil -c icns dist/Juice.iconset -o "$APP/Contents/Resources/Juice.icns"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key>              <string>PuppyBar</string>
-  <key>CFBundleDisplayName</key>       <string>PuppyBar</string>
-  <key>CFBundleIdentifier</key>        <string>com.kanwar.puppybar</string>
-  <key>CFBundleVersion</key>           <string>1.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundlePackageType</key>       <string>APPL</string>
-  <key>CFBundleExecutable</key>        <string>PuppyBar</string>
-  <key>LSMinimumSystemVersion</key>    <string>13.0</string>
-  <!-- Menu bar only: no Dock icon, no app switcher entry. -->
-  <key>LSUIElement</key>               <true/>
-  <key>NSHumanReadableCopyright</key>  <string>MIT. Not affiliated with Anthropic or OpenAI.</string>
-</dict>
-</plist>
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Juice</string>
+  <key>CFBundleDisplayName</key><string>Juice</string>
+  <!-- Stable compatibility ID preserves the existing app identity and Login Items. -->
+  <key>CFBundleIdentifier</key><string>com.kanwar.puppybar</string>
+  <key>CFBundleVersion</key><string>2.0</string>
+  <key>CFBundleShortVersionString</key><string>2.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleExecutable</key><string>Juice</string>
+  <key>CFBundleIconFile</key><string>Juice.icns</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHumanReadableCopyright</key><string>MIT. Not affiliated with Anthropic or OpenAI.</string>
+</dict></plist>
 PLIST
-
-# Ad-hoc signature. Not notarised — this is a local build, so macOS is satisfied by
-# a stable code signature, which is also what keeps the Keychain from re-prompting.
-codesign --force --sign - "$APP" >/dev/null 2>&1 || echo "    (codesign skipped)"
-
+codesign --force --sign - "$APP"
+codesign --verify --deep --strict "$APP"
 echo "==> Built $APP"
 
 if [[ "${1:-}" == "install" ]]; then
   echo "==> Installing to /Applications"
+  pkill -x Juice 2>/dev/null || true
   pkill -x PuppyBar 2>/dev/null || true
   sleep 1
-  rm -rf /Applications/PuppyBar.app
-  cp -R "$APP" /Applications/PuppyBar.app
-  open /Applications/PuppyBar.app
-  echo "==> PuppyBar is running. Look for the paw in your menu bar."
+  BACKUP_DIR="$HOME/Library/Application Support/Juice/Previous Versions"
+  STAMP="$(date +%Y%m%d-%H%M%S)"
+  for previous in Juice PuppyBar; do
+    if [[ -d "/Applications/$previous.app" ]]; then
+      mkdir -p "$BACKUP_DIR"
+      mv "/Applications/$previous.app" "$BACKUP_DIR/$previous-$STAMP.app"
+    fi
+  done
+  ditto "$APP" /Applications/Juice.app
+  open /Applications/Juice.app
+  echo "==> Juice launched. Look for the carton in your menu bar."
 fi

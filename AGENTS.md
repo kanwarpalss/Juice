@@ -1,4 +1,4 @@
-# PuppyBar — project rules
+# Juice — project rules
 
 Read `SPEC.md` in the repo root first. It is the single source of truth.
 
@@ -9,7 +9,7 @@ Read `SPEC.md` in the repo root first. It is the single source of truth.
 ## Build & test
 
 ```bash
-swift run PuppyBarTests   # full suite — must pass before any claim of "working"
+swift run JuiceTests   # full suite — must pass before any claim of "working"
 ./build.sh                # test + build into ./dist
 ./build.sh install        # test + build + copy to /Applications + relaunch
 ```
@@ -22,16 +22,16 @@ or anything requiring `xcodebuild` — it will not build. See Decision D4 in SPE
 `--dump` prints the exact menu contents to the terminal:
 
 ```bash
-/Applications/PuppyBar.app/Contents/MacOS/PuppyBar --dump
+/Applications/Juice.app/Contents/MacOS/Juice --dump
 ```
 
 Use it instead of guessing. It renders from the same `MenuText` source as the real menu,
-so if it is right, the menu is right. `--paw <path> [size]` writes the icon to a PNG.
+so if it is right, the menu is right. `--icon <path> [size] [remaining|unknown]` writes a template PNG; `--app-icon <path> [size]` writes the Finder artwork.
 
 ## Invariants
 
 - **One source of truth for rendered text.** Every percentage, bar, countdown and date
-  string comes from `PuppyBarCore/Format.swift`; every menu line from `MenuText.swift`.
+  string comes from `JuiceCore/Format.swift`; every menu line from `MenuText.swift`.
   Never format a value inline in `AppDelegate`.
 - **Never return 0 for unparseable usage.** A missing or garbage value must be `nil` and
   surface as a visible message. A silent 0 renders as a reassuring "100% left" — the worst
@@ -40,6 +40,10 @@ so if it is right, the menu is right. `--paw <path> [size]` writes the icon to a
   No empty rows, no swallowed exceptions.
 - **Secrets live in the Keychain only.** Never write a token to a file, a log, or a
   `--dump` output. `Keychain.swift` is the only place that touches them.
+
+- **The carton is a five-hour summary.** `SessionJuice` is the only aggregation source.
+  Weekly quotas never influence its fill. Unknown, expired or stale readings must not
+  become a fake zero or refill. Preserve the legacy bundle/Keychain IDs during renames.
 
 ## Scope
 

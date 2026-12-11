@@ -1,6 +1,6 @@
 import Foundation
 
-/// Single source of truth for every string PuppyBar renders. (ARCH-04)
+/// Single source of truth for every string Juice renders. (ARCH-04)
 /// If a percentage or a reset time is formatted anywhere else, it will drift.
 public enum Format {
 

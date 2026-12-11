@@ -1,6 +1,6 @@
 import AppKit
 import ServiceManagement
-import PuppyBarCore
+import JuiceCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private var refreshTimer: Timer?
     private var countdownTimer: Timer?
+    private var iconTimer: Timer?
     private var connectWindow: ConnectWindowController?
 
     private let providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]
@@ -28,9 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installMainMenuForTextEditing()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = PawIcon.image()
+        statusItem.button?.image = CartonIcon.image()
         statusItem.button?.imagePosition = .imageOnly // no reserved space for a title we never set
-        statusItem.button?.toolTip = "PuppyBar — AI usage at a glance"
+        statusItem.button?.toolTip = "Juice — AI usage at a glance"
 
         for provider in providers {
             snapshots[provider.name] = ProviderSnapshot(name: provider.name, state: .idle, fetchedAt: nil)
@@ -40,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         rebuildMenu()
 
+        updateStatusTitle()
+        iconTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.updateStatusTitle() // Expired/stale data becomes unknown even with the menu closed.
+        }
         performRefresh()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
             // A background tick shouldn't resize the dropdown while it's open on screen;
@@ -59,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.addItem(appItem)
         let appMenu = NSMenu()
         appItem.submenu = appMenu
-        appMenu.addItem(withTitle: "Quit PuppyBar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Juice", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         let editItem = NSMenuItem()
         mainMenu.addItem(editItem)
@@ -102,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items {
             (item.view as? ProviderSectionView)?.updateResetLabels(now: now)
         }
+        updateStatusTitle() // Keep expiry truthful while the menu is being tracked, too.
     }
 
     private func isAnyProviderStale() -> Bool {
@@ -150,10 +156,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    /// The paw tooltip lists every reported window for a no-click peek.
+    /// The carton and tooltip share the exact same five-hour summary.
     private func updateStatusTitle() {
         let ordered = providers.compactMap { snapshots[$0.name] }
-        statusItem.button?.toolTip = MenuText.tooltip(ordered)
+        let juice = SessionJuice.summarize(ordered)
+        statusItem.button?.image = CartonIcon.image(remainingPercent: juice.remainingPercent)
+        statusItem.button?.toolTip = juice.tooltip + "\n\n" + MenuText.tooltip(ordered)
+        statusItem.button?.setAccessibilityLabel(juice.tooltip)
+        menuHeader?.setRemainingPercent(juice.remainingPercent)
     }
 
     // MARK: - Menu
@@ -162,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let now = Date()
 
-        let header = MenuHeaderView { [weak self] in
+        let header = MenuHeaderView(remainingPercent: SessionJuice.summarize(Array(snapshots.values)).remainingPercent) { [weak self] in
             self?.refreshNow()
         }
         header.setRefreshing(isRefreshing)
@@ -193,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchAtLoginRow = loginRow
         menu.addItem(item(for: loginRow))
 
-        let quitRow = MenuActionRowView(title: "Quit PuppyBar") {
+        let quitRow = MenuActionRowView(title: "Quit Juice") {
             NSApp.terminate(nil)
         }
         menu.addItem(item(for: quitRow))
@@ -244,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showChatGPTReconnectHelp(_ detail: String?) {
         let alert = NSAlert()
         alert.messageText = "Reconnect ChatGPT"
-        alert.informativeText = "Open the ChatGPT or Codex app and sign in. PuppyBar will use that refreshed connection the next time it checks usage."
+        alert.informativeText = "Open the ChatGPT or Codex app and sign in. Juice will use that refreshed connection the next time it checks usage."
             + (detail.map { "\n\n\($0)" } ?? "")
         alert.alertStyle = .informational
         alert.addButton(withTitle: "OK")
@@ -263,7 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Never fail silently. (DEBUG-01)
             let alert = NSAlert()
             alert.messageText = "Couldn't change Launch at Login"
-            alert.informativeText = "\(error.localizedDescription)\n\nThis usually means PuppyBar.app isn't in /Applications yet."
+            alert.informativeText = "\(error.localizedDescription)\n\nThis usually means Juice.app isn't in /Applications yet."
             alert.alertStyle = .warning
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()

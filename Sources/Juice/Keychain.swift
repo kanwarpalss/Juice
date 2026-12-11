@@ -1,11 +1,12 @@
 import Foundation
 import Security
 
-/// PuppyBar's own Keychain drawer. Nothing else reads or writes here.
+/// Juice's own Keychain drawer. Nothing else reads or writes here.
 ///
 /// The Claude token is *never* stored in a file, never logged, and never leaves
 /// this machine except in the Authorization header to api.anthropic.com.
 enum Keychain {
+    // Compatibility identifier: preserve existing Claude connections after the rename.
     static let service = "PuppyBar"
     static let anthropicAccount = "anthropic-oauth-token"
 

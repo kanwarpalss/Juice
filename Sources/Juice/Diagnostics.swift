@@ -1,5 +1,5 @@
 import AppKit
-import PuppyBarCore
+import JuiceCore
 
 /// Command-line escape hatches. Not part of the UI, but they make the app
 /// checkable without squinting at a menu bar.
@@ -33,7 +33,7 @@ enum Diagnostics {
 
         let now = Date()
         print("")
-        print("  🐾 PuppyBar   \(MenuText.statusTitle(snapshots) ?? "—")")
+        print(SessionJuice.summarize(snapshots, now: now).tooltip)
         print("  " + String(repeating: "─", count: 52))
         for snapshot in snapshots {
             let section = MenuText.section(for: snapshot, now: now)
@@ -52,21 +52,27 @@ enum Diagnostics {
         exit(anyData ? 0 : 1)
     }
 
-    /// Renders the paw to a PNG so the artwork can actually be looked at.
-    static func writePaw(to path: String, size: CGFloat = 256) {
-        let image = PawIcon.filled(size: size, color: .black)
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else {
-            print("Couldn't render the paw.")
+    /// Writes explicit pixel dimensions so every ICNS representation is exact.
+    static func writeIcon(to path: String, size: Int, remainingPercent: Double?, artwork: Bool) {
+        guard (1...2048).contains(size),
+              let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            print("Could not create icon bitmap.")
+            exit(2)
+        }
+        let image = artwork ? CartonIcon.artwork(size: CGFloat(size))
+            : CartonIcon.image(remainingPercent: remainingPercent, size: CGFloat(size))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = bitmap.representation(using: .png, properties: [:]) else {
+            print("Could not encode icon.")
             exit(1)
         }
-        do {
-            try png.write(to: URL(fileURLWithPath: path))
-            print("Wrote \(path)")
-        } catch {
-            print("Couldn't write \(path): \(error.localizedDescription)")
-            exit(1)
-        }
+        do { try data.write(to: URL(fileURLWithPath: path)) }
+        catch { print("Could not write icon: \(error.localizedDescription)"); exit(1) }
     }
 }

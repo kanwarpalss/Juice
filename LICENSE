@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-PuppyBar is not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI.
+Juice is not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI.
 
 The approach to reading usage data was adapted from these MIT-licensed projects:
   - rjwalters/claude-monitor  — Anthropic rate-limit headers, ChatGPT wham/usage endpoint
