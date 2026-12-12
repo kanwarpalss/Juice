@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 ---
 
@@ -105,6 +105,14 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 
 ## 6. Current State
 
+**2026-12-13:** Both Claude and Codex are connected on the MacBook Pro. Their session
+and weekly readings and displayed reset times matched independent official provider
+readouts. An independent two-provider arithmetic check matched `SessionJuice`, and
+measuring the generated carton's liquid at 18/36/180px matched that result. Weekly
+quotas do not enter its fill. All 445 existing checks passed again; no application
+code changed. Direct capture of the running menu-bar icon was unavailable through
+the desktop reader, so the raster check covers the production drawing output.
+
 **2026-12-12:** Juice is installed and running on the MacBook Pro and Mac Mini. Swift targets and executable are `Juice`,
 `JuiceCore` and `JuiceTests`. The carton uses the same `SessionJuice` summary as its
 tooltip and accessibility description. It refreshes after polls, every 30 seconds
@@ -114,14 +122,15 @@ The 16/14/13/12 system-font scale remains consistent across the menu and connect
 window. All 445 core checks pass, including the deliberate failure self-test.
 Native renders cover live usage rows in light/dark appearances and carton fill states
 at 18px and 36px. Both machines passed all 445 tests plus installed binary, signature,
-process, ICNS size, CLI error-handling and real Codex summary checks. Claude remains
-unconnected on both machines and can be reconnected by the user later.
+process, ICNS size, CLI error-handling and real Codex summary checks. These initial
+release checks used Codex; the MacBook Claude connection was subsequently checked
+on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 
 ## 7. Known Issues
 
 | # | Issue | Severity |
 |---|---|---|
-| K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. | Medium |
+| K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. Live session/weekly readings and reset times matched on 2026-12-13. | Medium |
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
@@ -159,6 +168,9 @@ the carton summary. Codex uses the local sign-in; Claude uses its local Keychain
 Implementation commit: `b553519`. Both Macs run that application code; the final
 SPEC-only commit records the completed installation. GitHub, executable, package
 targets, app bundles, checkout folders and canonical AI HQ project metadata use Juice.
+
+Latest provider check: both providers on the MacBook matched official usage readouts;
+the exact average and production carton raster agreed. No account values are stored here.
 
 Direct desktop inspection previously timed out; K5's manual interaction check remains
 open. Native offscreen views and installed process/diagnostic checks supplement it.
