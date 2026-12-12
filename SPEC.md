@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 
 ---
 
@@ -81,7 +81,7 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D3 | Claude token pasted by the user into a Keychain-backed window | Scraping browser cookies / Claude.app's Electron Safe Storage | Cookie scraping is fragile and invasive. Nothing on this machine exposes a reusable Claude API token — the Keychain entries hold only MCP plugin tokens. |
 | D4 | Tests are a plain executable (`swift run JuiceTests`) | XCTest | XCTest ships with Xcode; this machine has Command Line Tools only. Requiring a 15 GB Xcode install to run tests is a worse trade than a 40-line harness. Exits non-zero on failure, so it still gates the build. |
 | D5 | Paw drawn in code as a template image | Shipping a PNG asset | Crisp at any scale, and template mode auto-inverts for light/dark menu bars. |
-| D6 | Initially treat the ChatGPT primary window as weekly | Also showing a session window | The initial implementation expected a single window. A 5-hour primary and 7-day secondary window expose the label bug in K6. |
+| D6 | Initially treat the ChatGPT primary window as weekly | Also showing a session window | The initial implementation expected a single window. A 5-hour primary and 7-day secondary window expose the label bug corrected by D21. |
 | D7 | No desktop notifications in v1 | 80%/95% alerts like AIQuotaBar | `UNUserNotificationCenter` is unreliable for an unsigned, non-notarised local build. Better to ship nothing than a half-working alert. Revisit if the app gets signed. |
 | D8 | Menu bar shows the paw only — no percentage | Worst-case % beside the paw | KP tracks three windows (Claude session, Claude weekly, ChatGPT weekly) and needs all three, so he clicks regardless. One number can't represent three and just adds noise. All three now live in the hover tooltip for a no-click peek. |
 | D9 | Menu items are `isEnabled = true` with `menu.autoenablesItems = false` | Disabled non-interactive items | macOS dims disabled items regardless of the foreground colour set on the attributed title, which made the CLAUDE / CHATGPT headings look greyed out. A nil action keeps them inert while the text renders at full strength. Superseded in practice by D10 for provider content — kept here as the record of the first attempt. |
@@ -99,14 +99,13 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D21 | Name Codex quota windows by their reported duration | Use primary and secondary slot names as quota meanings | A 5-hour window and a 7-day window keep their correct labels, even if the slots swap. Unknown periods have a neutral label. |
 | D22 | Show one quota bar and put the countdown beside the local reset time in parentheses | Keep the separate elapsed-period bar from D19 | The entire date, time, and remaining duration fit on one readable line. Only the countdown text updates while the menu is open. |
 | D23 | Use one shared system-font scale: Juice 16pt, providers 14pt, usage 13pt, and all supporting text 12pt | Independent sizes, fractional sizes and monospaced numbers across individual views | A clear hierarchy keeps the app coherent. Usage is only slightly larger than its quota label and uses the same severity colour as its bar. The connection window shares the scale; long status messages wrap instead of clipping. |
-
 | D24 | Rename the product, repository, executables, targets and checkout folders to Juice; retain the hidden bundle ID and Keychain service | Replacing identifiers or moving credentials as part of the visual rename | Existing connections and app identity must survive. The legacy identifiers are compatibility keys, not user-facing branding. |
 | D25 | Carton fill is the equal average percentage remaining across available five-hour provider sessions | Summing percentages, including weekly limits or treating missing data as empty | Separate provider allowances are not transferable. The tooltip names each contribution and unavailable provider. Stale data over ten minutes and expired resets are unavailable. Supersedes D8's static paw. |
 | D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
 
 ## 6. Current State
 
-**2026-12-11:** The product is Juice. Swift targets and executable are `Juice`,
+**2026-12-12:** Juice is installed and running on the MacBook Pro and Mac Mini. Swift targets and executable are `Juice`,
 `JuiceCore` and `JuiceTests`. The carton uses the same `SessionJuice` summary as its
 tooltip and accessibility description. It refreshes after polls, every 30 seconds
 while closed, and during the open-menu countdown update. It never guesses a refill.
@@ -114,7 +113,9 @@ while closed, and during the open-menu countdown update. It never guesses a refi
 The 16/14/13/12 system-font scale remains consistent across the menu and connection
 window. All 445 core checks pass, including the deliberate failure self-test.
 Native renders cover live usage rows in light/dark appearances and carton fill states
-at 18px and 36px. Installation on both Macs is the final release check.
+at 18px and 36px. Both machines passed all 445 tests plus installed binary, signature,
+process, ICNS size, CLI error-handling and real Codex summary checks. Claude remains
+unconnected on both machines and can be reconnected by the user later.
 
 ## 7. Known Issues
 
@@ -155,6 +156,10 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 `/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
+Implementation commit: `b553519`. Both Macs run that application code; the final
+SPEC-only commit records the completed installation. GitHub, executable, package
+targets, app bundles, checkout folders and canonical AI HQ project metadata use Juice.
+
 Direct desktop inspection previously timed out; K5's manual interaction check remains
 open. Native offscreen views and installed process/diagnostic checks supplement it.
 
@@ -165,7 +170,9 @@ no pm2 service or web port. The Mini is reached through the existing `macmini` S
 The repository is `https://github.com/kanwarpalss/Juice`; each checkout lives at
 `/Users/kanwar/Code/Juice` and each app at `/Applications/Juice.app`.
 
-Install from that machine's clean `main` with `./build.sh install`. The installer runs
+When moving an existing checkout from the old name, run `swift package clean` once:
+Swift module caches embed their original absolute path. Then install from that machine's
+clean `main` with `./build.sh install`. The installer runs
 the full suite, assembles the complete ICNS set, signs and checks the bundle before
 stopping either app. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
