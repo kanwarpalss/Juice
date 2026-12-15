@@ -208,7 +208,11 @@ final class MenuHeaderView: NSView {
 
         let title = NSTextField(labelWithString: "Juice")
         title.font = AppTypography.title
-        title.textColor = .labelColor
+        title.textColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(srgbRed: 0.96, green: 0.70, blue: 0.79, alpha: 1)
+                : NSColor(srgbRed: 0.55, green: 0.20, blue: 0.37, alpha: 1)
+        }
         title.frame = NSRect(x: 36, y: 8, width: 120, height: 22)
         addSubview(title)
 
