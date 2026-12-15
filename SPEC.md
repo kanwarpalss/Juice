@@ -107,10 +107,15 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D28 | Monitor local and other-app mouse downs while open. Show Claude first in sage and ChatGPT second in teal, with heavier rules. | Rely only on transient dismissal and use a single bright green | Accessory popovers could stay open on outside clicks. Neutral ordinary percentages and subtle tints distinguish sections while preserving orange and red warnings. |
 | D29 | Use Juice throughout and handle dismissal explicitly | Keep compatibility identifiers and transient auto-close | A second carton click could close then immediately reopen the menu. The Juice identity supersedes D24 and explicit dismissal supersedes D27's transient behavior. |
 | D30 | Disable login Keychain interaction during each automatic read and show blocked access in the menu | Rely on LAContext alone | The file-based Keychain still prompted with LAContext alone. Limit interactive access to explicit user actions. |
+| D31 | The carton toggles on left press. Outside monitors ignore its screen frame. | Let both the monitor and button dismiss the menu | One press could close and reopen it. Test both deliveries together, including the release and a subsequent click. |
 
 ## 6. Current State
 
-**2026-12-15:** Both Macs run `1cca193`. Launch at Login reports enabled on both after
+The native click regression now waits for a visible status item and clicks the actual
+carton to open, close and reopen, during and after refresh. It also checks a neighboring
+menu-bar click and a second window.
+
+**2026-12-15:** The startup and Keychain update was installed on both Macs at `1cca193`. Launch at Login reports enabled on both after
 relaunch. Both providers returned matching usage on repeated silent desktop reads.
 443 core checks and native checks passed on both. No logout was performed.
 
@@ -157,7 +162,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login now reports enabled on both Macs. | Low |
-| K5 | Native checks use the carton action on a visible test button and the real reload control. Outside clicks in a second test window pass. Direct cross-app dismissal remains unchecked because desktop access timed out. The Connect window's paste behavior still needs a direct UI check. | Low |
+| K5 | Native checks send press and release events to the actual status button and exercise the real reload control. Outside clicks in a second test window pass. Direct cross-app dismissal remains unchecked because desktop access timed out. The Connect window's paste behavior still needs a direct UI check. | Low |
 
 ## 8. Testing
 
@@ -198,7 +203,7 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
 For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
-`--dump` checks provider data without exercising the visible popover. The native check sends a mouse press to the actual status window for dismissal.
+`--dump` checks provider data without exercising the visible popover. Run the complete click sequence. A close-only check missed an immediate reopen.
 
 Latest provider check: both providers on the MacBook matched official usage readouts;
 the exact average and production carton raster agreed. No account values are stored here.

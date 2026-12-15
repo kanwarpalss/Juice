@@ -84,6 +84,8 @@ delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinis
 let popover = delegate.popover
 let statusButton = delegate.statusItem.button!
 let panel = popover.contentViewController!.view
+waitFor("the status item has entered the menu bar") { statusButton.window?.frame.isEmpty == false }
+RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 let reload = descendants(panel).compactMap { $0 as? NSButton }.first { $0.toolTip == "Refresh usage" }!
 let originalReset = Date().addingTimeInterval(1_820)
 let nextReset = Date().addingTimeInterval(6_320)
@@ -99,21 +101,25 @@ func waitForOpenRows(_ description: String, _ condition: () -> Bool) {
 codex.reply(usage(7, reset: originalReset, weekly: true))
 waitFor("startup finishes without opening the popover") { reload.isEnabled && labels().contains("7% used") }
 claude.immediate = nil
-// Keep the real carton action but give it a visible anchor on crowded menu bars.
-let anchor = NSWindow(contentRect: NSRect(x: 300, y: 640, width: 40, height: 30),
-                      styleMask: .borderless, backing: .buffered, defer: false)
-let trigger = NSButton(frame: anchor.contentView!.bounds)
-trigger.target = statusButton.target
-trigger.action = statusButton.action
-anchor.contentView!.addSubview(trigger)
-anchor.orderFrontRegardless()
-trigger.performClick(nil)
+var cartonFrame: NSRect { statusButton.window!.convertToScreen(statusButton.convert(statusButton.bounds, to: nil)) }
+var cartonPoint: NSPoint { NSPoint(x: cartonFrame.midX, y: cartonFrame.midY) }
+func clickCarton() {
+    sendClick(to: statusButton.window!, at: statusButton.window!.convertPoint(fromScreen: cartonPoint))
+}
+clickCarton()
 waitForOpenRows("first open starts both requests") { codex.requests == 2 && claude.requests == 2 }
 check(!reload.isEnabled, "reload is busy until the current request finishes")
 
-sendClick(to: statusButton.window!)
-waitFor("second carton click closes the popover") { !popover.isShown }
-trigger.performClick(nil)
+check(!cartonFrame.isEmpty, "the status button has a screen position")
+// The menu bar can report the press globally before delivering the button action.
+delegate.handleGlobalClick(at: cartonPoint)
+check(popover.isShown, "the outside monitor must leave the carton click to the button")
+let mask = NSEvent.EventTypeMask(rawValue: UInt64(statusButton.sendAction(on: .leftMouseDown)))
+check(mask.contains(.leftMouseDown) && !mask.contains(.leftMouseUp), "one action on press only")
+clickCarton()
+RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+check(!popover.isShown, "second carton click stays closed after both deliveries")
+clickCarton()
 waitForOpenRows("reopening joins a request already in flight") { labels().contains("Refreshing…") }
 check(codex.requests == 2 && claude.requests == 2, "reopening did not duplicate an unfinished request")
 
@@ -158,9 +164,9 @@ check(descendants(panel).compactMap { $0 as? NSButton }.contains { $0.title == "
 claude.reply(.failed("Test Claude request failed."))
 waitForOpenRows("both failures settle without closing the popover") { reload.isEnabled && labels().contains("Test Claude request failed.") }
 
-trigger.performClick(nil)
+clickCarton()
 waitFor("the popover closes normally after an error") { !popover.isShown }
-trigger.performClick(nil)
+clickCarton()
 waitForOpenRows("quick reopen after failure starts a new request") { codex.requests == 4 && claude.requests == 4 }
 codex.reply(usage(41, reset: nextReset))
 claude.reply(usage(12, reset: originalReset))
@@ -170,12 +176,18 @@ waitForOpenRows("recovery replaces both errors with the new usage windows") {
 check(!labels().contains("Weekly (7d)"), "a removed window does not reappear after recovery")
 let outside = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
                        styleMask: .borderless, backing: .buffered, defer: false)
-func sendClick(to window: NSWindow) {
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-        app.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: 5, y: 5),
+func sendClick(to window: NSWindow, at point: NSPoint = NSPoint(x: 5, y: 5)) {
+    func event(_ type: NSEvent.EventType) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: point,
             modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 1,
-            clickCount: 1, pressure: 1)!)
+            clickCount: 1, pressure: 1)!
+    }
+    // Button tracking can enter its own event loop until release.
+    app.postEvent(event(.leftMouseUp), atStart: true)
+    app.sendEvent(event(.leftMouseDown))
+    if let up = app.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+        app.sendEvent(up)
     }
 }
 sendClick(to: panel.window!)
@@ -187,4 +199,18 @@ codex.reply(usage(57, reset: nextReset))
 claude.reply(usage(18, reset: originalReset))
 waitFor("late replies settle") { reload.isEnabled && labels().contains("57% used") }
 check(!popover.isShown, "late replies do not reopen the menu")
+let settledRequests = codex.requests
+claude.immediate = usage(18, reset: originalReset)
+codex.immediate = usage(57, reset: nextReset)
+clickCarton()
+waitForOpenRows("opens again after outside dismissal") { reload.isEnabled }
+let statusFrame = statusButton.window!.frame
+delegate.handleGlobalClick(at: cartonPoint)
+clickCarton()
+RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+check(!popover.isShown && codex.requests == settledRequests + 1, "closing does not start another refresh")
+clickCarton()
+waitForOpenRows("third press reopens after a settled refresh") { reload.isEnabled }
+delegate.handleGlobalClick(at: NSPoint(x: statusFrame.maxX + 2, y: statusFrame.midY))
+waitFor("an adjacent menu-bar press still closes Juice") { !popover.isShown }
 print("Juice native refresh checks passed.")

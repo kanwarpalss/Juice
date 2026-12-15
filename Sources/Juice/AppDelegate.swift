@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem.button?.toolTip = "Juice — AI usage at a glance"
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.sendAction(on: .leftMouseDown)
 
         for provider in providers {
             snapshots[provider.name] = ProviderSnapshot(name: provider.name, state: .idle, fetchedAt: nil)
@@ -96,11 +97,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         performRefresh()
     }
 
+    // The system menu bar can report the same press to the outside monitor
+    // and the status button. Only the button may toggle over its hit area.
+    func handleGlobalClick(at point: NSPoint) {
+        if statusItem.button?.window?.frame.contains(point) == true { return }
+        if panel.window?.frame.contains(point) == true { return }
+        popover.performClose(nil)
+    }
+
+    private func screenPoint(for event: NSEvent) -> NSPoint {
+        if let cg = event.cgEvent, let primary = NSScreen.screens.first {
+            let location = cg.location
+            return NSPoint(x: location.x, y: primary.frame.maxY - location.y)
+        }
+        return NSEvent.mouseLocation
+    }
+
     func popoverDidShow(_ notification: Notification) {
         // An accessory popover can open while another application stays active.
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
-            self?.popover.performClose(nil)
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            guard let self else { return }
+            self.handleGlobalClick(at: self.screenPoint(for: event))
         }) {
             clickMonitors.append(global)
         }
@@ -111,13 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 self.popover.performClose(nil)
                 return nil
             }
-            if let window = event.window, window === self.statusItem.button?.window {
-                // Consume the press so the button cannot start a second click action.
-                self.popover.performClose(nil)
-                return nil
-            }
-            if event.window !== self.panel.window {
-                self.popover.performClose(nil)
+            if let window = event.window {
+                if window !== self.statusItem.button?.window && window !== self.panel.window {
+                    self.popover.performClose(nil)
+                }
+            } else {
+                self.handleGlobalClick(at: self.screenPoint(for: event))
             }
             return event
         }) {
