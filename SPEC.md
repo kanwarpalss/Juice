@@ -12,7 +12,7 @@ A native macOS menu-bar app. A small juice carton shows the average remaining
 five-hour session allowance. Click it to see:
 
 - **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
-- **Codex** — quota usage on a ChatGPT plan. The reported duration identifies each window.
+- **ChatGPT** — quota usage from the local Codex sign-in. The reported duration identifies each window.
 
 Each quota has one usage bar, % used, and a reset line with both the local date and time
 and the remaining time in parentheses. For example, `Resets today at 8:00 PM (in 4h 30m)`.
@@ -104,8 +104,11 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D25 | Carton fill is the equal average percentage remaining across available five-hour provider sessions | Summing percentages, including weekly limits or treating missing data as empty | Separate provider allowances are not transferable. The tooltip names each contribution and unavailable provider. Stale data over ten minutes and expired resets are unavailable. Supersedes D8's static paw. |
 | D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
 | D27 | Use a transient status popover and fetch on every open and on Reload | Throttle opens and stage replies until a native menu closes | The popover can display a changed quota or a connection error as soon as the provider replies. Its height follows the current rows, including changes in window count. Concurrent triggers share one request batch. Supersedes D12 and D15's refresh behavior. |
+| D28 | Monitor local and other-app mouse downs while open. Show Claude first in sage and ChatGPT second in teal, with heavier rules. | Rely only on transient dismissal and use a single bright green | Accessory popovers could stay open on outside clicks. Neutral ordinary percentages and subtle tints distinguish sections while preserving orange and red warnings. |
 
 ## 6. Current State
+
+**2026-12-15 MacBook Pro:** Installed the Claude-first menu. All 443 core checks and the native refresh and dismissal checks passed. Inspected both appearance previews and installed usage rows.
 
 **2026-12-15:** Opening Juice or clicking Reload requests fresh limits. Each result
 updates the open popover, provider check time, and carton without a close and reopen.
@@ -140,7 +143,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
-| K5 | Native checks exercise the menu-bar and reload controls. The Connect window's paste behavior still needs a direct UI check. | Low |
+| K5 | Native checks use the carton action on a visible test button and the real reload control. Outside clicks in a second test window pass. Direct cross-app dismissal remains unchecked because desktop access timed out. The Connect window's paste behavior still needs a direct UI check. | Low |
 
 ## 8. Testing
 
@@ -175,7 +178,7 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 `/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
-If changing refresh again, run the native check. Inspect the rows before dismissal, as
+For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
 `--dump` checks provider data without exercising the visible popover. The rename to Juice
 is recorded in `b553519`.
 

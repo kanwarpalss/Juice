@@ -60,7 +60,8 @@ claude.immediate = .notConnected("Claude is disconnected.")
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 app.finishLaunching()
-let delegate = AppDelegate(providers: [codex, claude])
+check(menuProviders().map(\.name) == SessionJuice.providerOrder, "provider order matches the carton")
+let delegate = AppDelegate(providers: [claude, codex])
 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
 
 let popover = delegate.popover
@@ -81,13 +82,21 @@ func waitForOpenRows(_ description: String, _ condition: () -> Bool) {
 codex.reply(usage(7, reset: originalReset, weekly: true))
 waitFor("startup finishes without opening the popover") { reload.isEnabled && labels().contains("7% used") }
 claude.immediate = nil
-statusButton.performClick(nil)
+// Keep the real carton action but give it a visible anchor on crowded menu bars.
+let anchor = NSWindow(contentRect: NSRect(x: 300, y: 640, width: 40, height: 30),
+                      styleMask: .borderless, backing: .buffered, defer: false)
+let trigger = NSButton(frame: anchor.contentView!.bounds)
+trigger.target = statusButton.target
+trigger.action = statusButton.action
+anchor.contentView!.addSubview(trigger)
+anchor.orderFrontRegardless()
+trigger.performClick(nil)
 waitForOpenRows("first open starts both requests") { codex.requests == 2 && claude.requests == 2 }
 check(!reload.isEnabled, "reload is busy until the current request finishes")
 
-statusButton.performClick(nil)
+trigger.performClick(nil)
 waitFor("second carton click closes the popover") { !popover.isShown }
-statusButton.performClick(nil)
+trigger.performClick(nil)
 waitForOpenRows("reopening joins a request already in flight") { labels().contains("Refreshing…") }
 check(codex.requests == 2 && claude.requests == 2, "reopening did not duplicate an unfinished request")
 
@@ -98,15 +107,32 @@ waitForOpenRows("the fetched Codex percentage and reset apply before Claude repl
 }
 check(!labels().contains("7% used") && !reload.isEnabled, "the old quota disappears while the sibling is still loading")
 check(statusButton.toolTip?.contains("64% used") == true, "the carton tooltip uses the same snapshot as the rows")
-claude.reply(usage(24, reset: originalReset))
+claude.reply(usage(24, reset: originalReset, weekly: true))
 waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("24% used") }
 
+check(labels().filter { ["Claude", "ChatGPT"].contains($0) } == ["Claude", "ChatGPT"], "simple headings in order")
+if let directory = ProcessInfo.processInfo.environment["JUICE_PREVIEW"] {
+    for name in [NSAppearance.Name.aqua, .darkAqua] {
+        panel.appearance = NSAppearance(named: name)
+        panel.display()
+        let bitmap = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
+        panel.cacheDisplay(in: panel.bounds, to: bitmap)
+        let preview = NSImage(size: panel.bounds.size)
+        preview.lockFocus()
+        (name == .aqua ? NSColor.white : NSColor(white: 0.16, alpha: 1)).setFill()
+        panel.bounds.fill()
+        bitmap.draw(in: panel.bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+        preview.unlockFocus()
+        try NSBitmapImageRep(data: preview.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to:
+            URL(fileURLWithPath: directory).appendingPathComponent(name.rawValue + ".png"))
+    }
+}
 let twoWindowHeight = popover.contentSize.height
 reload.performClick(nil)
 check(codex.requests == 3 && claude.requests == 3, "reload starts both requests immediately while open")
 codex.reply(.notConnected("Test Codex sign-in required."))
 waitForOpenRows("a failed sign-in replaces both quota rows in place") {
-    labels().contains("Test Codex sign-in required.") && !labels().contains("64% used") && !labels().contains("Weekly (7d)")
+    labels().contains("Test Codex sign-in required.") && !labels().contains("64% used") && labels().filter { $0 == "Weekly (7d)" }.count == 1
 }
 check(popover.contentSize.height < twoWindowHeight, "the open popover fits the new provider shape")
 check(labels().contains("24% used"), "an error does not drop the other provider's last reading")
@@ -115,9 +141,9 @@ check(descendants(panel).compactMap { $0 as? NSButton }.contains { $0.title == "
 claude.reply(.failed("Test Claude request failed."))
 waitForOpenRows("both failures settle without closing the popover") { reload.isEnabled && labels().contains("Test Claude request failed.") }
 
-statusButton.performClick(nil)
+trigger.performClick(nil)
 waitFor("the popover closes normally after an error") { !popover.isShown }
-statusButton.performClick(nil)
+trigger.performClick(nil)
 waitForOpenRows("quick reopen after failure starts a new request") { codex.requests == 4 && claude.requests == 4 }
 codex.reply(usage(41, reset: nextReset))
 claude.reply(usage(12, reset: originalReset))
@@ -125,5 +151,23 @@ waitForOpenRows("recovery replaces both errors with the new usage windows") {
     reload.isEnabled && labels().contains("41% used") && labels().contains("12% used")
 }
 check(!labels().contains("Weekly (7d)"), "a removed window does not reappear after recovery")
-popover.performClose(nil)
+let outside = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
+                       styleMask: .borderless, backing: .buffered, defer: false)
+func sendClick(to window: NSWindow) {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        app.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: 5, y: 5),
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+            clickCount: 1, pressure: 1)!)
+    }
+}
+sendClick(to: panel.window!)
+check(popover.isShown, "clicking inside keeps the popover open")
+reload.performClick(nil)
+sendClick(to: outside)
+waitFor("clicking another window dismisses Juice") { !popover.isShown }
+codex.reply(usage(57, reset: nextReset))
+claude.reply(usage(18, reset: originalReset))
+waitFor("late replies settle") { reload.isEnabled && labels().contains("57% used") }
+check(!popover.isShown, "late replies do not reopen the menu")
 print("Juice native refresh checks passed.")

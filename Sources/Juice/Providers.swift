@@ -7,6 +7,8 @@ protocol UsageProvider {
     func fetch(completion: @escaping (ProviderState) -> Void)
 }
 
+func menuProviders() -> [UsageProvider] { [AnthropicProvider(), OpenAIProvider()] }
+
 // MARK: - Claude
 
 /// Reads Claude's 5-hour and 7-day windows off the rate-limit headers of a

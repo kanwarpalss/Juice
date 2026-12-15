@@ -21,7 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Background poll interval. Each Claude poll costs ~1 Haiku token, so we stay gentle.
     private let pollInterval: TimeInterval = 300
-    init(providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]) {
+    private var clickMonitors: [Any] = []
+
+    init(providers: [UsageProvider] = menuProviders()) {
         self.providers = providers
         super.init()
     }
@@ -77,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    @objc private func togglePopover(_ sender: NSStatusBarButton) {
+    @objc private func togglePopover(_ sender: NSButton) {
         if popover.isShown {
             popover.performClose(sender)
         } else {
@@ -94,7 +96,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         performRefresh()
     }
 
+    func popoverDidShow(_ notification: Notification) {
+        // An accessory popover can open while another application stays active.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.popover.performClose(nil)
+        }) {
+            clickMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            guard let self else { return event }
+            // Let the carton toggle on mouse-up without closing and reopening it.
+            if event.window !== self.panel.window && event.window !== self.statusItem.button?.window {
+                self.popover.performClose(nil)
+            }
+            return event
+        }) {
+            clickMonitors.append(local)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        clickMonitors.forEach(NSEvent.removeMonitor)
+        clickMonitors.removeAll()
         countdownTimer?.invalidate()
         countdownTimer = nil
     }
@@ -201,8 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func addSeparator() {
         let inset = ProviderSectionView.horizontalInset
-        let separator = NSBox(frame: NSRect(x: inset, y: 0, width: ProviderSectionView.width - 2 * inset, height: 1))
-        separator.boxType = .separator
+        let separator = MenuRule(frame: NSRect(x: inset, y: 0, width: ProviderSectionView.width - 2 * inset, height: 2))
         panel.addSubview(separator)
     }
 

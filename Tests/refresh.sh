@@ -10,6 +10,11 @@ for source in Sources/Juice/*.swift; do
     sources+=("$source")
   fi
 done
-swiftc -I "$bin/Modules" "$bin"/JuiceCore.build/*.swift.o \
+if [[ -f "$bin/JuiceCore.o" ]]; then
+  core=(-I "$bin" "$bin/JuiceCore.o")
+else
+  core=(-I "$bin/Modules" "$bin"/JuiceCore.build/*.swift.o)
+fi
+swiftc "${core[@]}" \
   "${sources[@]}" Tests/Refresh/main.swift -o "$bin/JuiceRefreshChecks"
 "$bin/JuiceRefreshChecks"

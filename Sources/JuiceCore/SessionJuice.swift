@@ -22,20 +22,19 @@ public struct SessionJuice: Equatable {
         } else {
             lines.append("Session juice unavailable")
         }
-        lines += readings.map { "\(Self.displayName($0.provider)): \(Format.percent($0.remainingPercent)) remaining" }
-        lines += unavailableProviders.map { "\(Self.displayName($0)): 5h session unavailable" }
+        lines += readings.map { "\($0.provider): \(Format.percent($0.remainingPercent)) remaining" }
+        lines += unavailableProviders.map { "\($0): 5h session unavailable" }
         return lines.joined(separator: "\n")
     }
 
-    private static func displayName(_ name: String) -> String { name == "ChatGPT" ? "Codex" : name }
+    public static let providerOrder = ["Claude", "ChatGPT"]
 
     /// Ten minutes permits a missed five-minute poll; expired resets remain unknown.
     public static func summarize(_ snapshots: [ProviderSnapshot], now: Date = Date(),
                                  maxAge: TimeInterval = 600) -> SessionJuice {
-        let providers = ["ChatGPT", "Claude"]
         var readings: [Reading] = []
         var unavailable: [String] = []
-        for provider in providers {
+        for provider in providerOrder {
             let matching = snapshots.filter { $0.name == provider }
             let newest = matching.compactMap { snapshot -> Double? in
                 guard let time = snapshot.fetchedAt?.timeIntervalSince1970, time.isFinite else { return nil }

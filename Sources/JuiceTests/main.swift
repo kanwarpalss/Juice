@@ -397,7 +397,7 @@ T.group("tooltip") {
     T.check(tip.contains("Claude Session (5h): 38% used"), "claude session line")
     T.check(tip.contains("Claude Weekly (7d): 21% used"), "claude weekly line")
     T.check(tip.contains("ChatGPT Weekly (7d): 7% used"), "chatgpt weekly line")
-    T.eq(MenuText.section(for: chatgpt).header, "CODEX · CHATGPT PLAN", "the menu identifies the quota source")
+    T.eq(MenuText.section(for: chatgpt).header, "ChatGPT", "the menu identifies the quota source")
 
     let disconnected = ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil)
     T.check(MenuText.tooltip([disconnected]).contains("not connected"),
@@ -467,7 +467,7 @@ T.group("session-juice") {
     }
     let both = SessionJuice.summarize([claude, codex], now: now)
     T.check(both.tooltip.contains("50% average remaining"), "tooltip names the average")
-    T.check(both.tooltip.contains("Codex: 20% remaining") && both.tooltip.contains("Claude: 80% remaining"), "tooltip explains each contribution")
+    T.check(both.tooltip.contains("ChatGPT: 20% remaining") && both.tooltip.contains("Claude: 80% remaining"), "tooltip explains each contribution")
     let partial = SessionJuice.summarize([codex], now: now)
     T.check(partial.tooltip.contains("one provider") && partial.tooltip.contains("Claude: 5h session unavailable"), "partial data names missing provider")
     let unknown = SessionJuice.summarize([], now: now)

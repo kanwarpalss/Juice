@@ -9,8 +9,14 @@ enum AppTypography {
     static let body = NSFont.systemFont(ofSize: 12)
 }
 
-/// One provider's block of content (header, windows or a message), used as an
-/// NSMenuItem's custom view.
+final class MenuRule: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.withAlphaComponent(0.19).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 1, yRadius: 1).fill()
+    }
+}
+
+/// One provider's block of content (header, windows or a message).
 ///
 /// Why a custom view instead of NSMenuItem.attributedTitle with embedded "\n":
 /// AppKit's own height calculation for multi-line attributedTitle text is unreliable —
@@ -21,12 +27,23 @@ final class ProviderSectionView: NSView {
 
     static let width: CGFloat = 350
     static let horizontalInset: CGFloat = 16
+    private let accent: NSColor
     private var resetLabels: [(date: Date?, field: NSTextField)] = []
 
     override var isFlipped: Bool { true } // y grows downward, i.e. normal reading order
 
     init(snapshot: ProviderSnapshot, now: Date, reconnectTitle: String? = nil,
          onReconnect: (() -> Void)? = nil, onViewUsage: (() -> Void)? = nil) {
+        let sage = snapshot.name == "Claude"
+        accent = NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if sage {
+                return dark ? NSColor(srgbRed: 0.65, green: 0.78, blue: 0.53, alpha: 1)
+                            : NSColor(srgbRed: 0.36, green: 0.49, blue: 0.25, alpha: 1)
+            }
+            return dark ? NSColor(srgbRed: 0.39, green: 0.77, blue: 0.68, alpha: 1)
+                        : NSColor(srgbRed: 0.12, green: 0.48, blue: 0.41, alpha: 1)
+        }
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
         frame.size.height = build(snapshot: snapshot, now: now, reconnectTitle: reconnectTitle,
                                   onReconnect: onReconnect, onViewUsage: onViewUsage)
@@ -34,6 +51,14 @@ final class ProviderSectionView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        accent.withAlphaComponent(0.065).setFill()
+        bounds.fill()
+        accent.setFill()
+        NSBezierPath(roundedRect: NSRect(x: Self.horizontalInset, y: 13, width: 4, height: 16),
+                     xRadius: 2, yRadius: 2).fill()
+    }
 
     func updateResetLabels(now: Date) {
         for (date, field) in resetLabels {
@@ -47,10 +72,10 @@ final class ProviderSectionView: NSView {
                        onReconnect: (() -> Void)?, onViewUsage: (() -> Void)?) -> CGFloat {
         let hPad = Self.horizontalInset
         let contentWidth = Self.width - hPad * 2
-        var y: CGFloat = 10
+        var y: CGFloat = 12
 
-        let heading = plainLabel(MenuText.providerTitle(snapshot.name), font: AppTypography.provider,
-                                 color: .labelColor, x: hPad, y: y, width: contentWidth - 116, height: 18)
+        let heading = plainLabel(snapshot.name, font: AppTypography.provider,
+                                 color: .labelColor, x: hPad + 10, y: y, width: contentWidth - 126, height: 18)
         addSubview(heading)
         if case .ok = snapshot.state, let checkedAt = snapshot.fetchedAt {
             let checked = plainLabel(MenuText.checkedLabel(at: checkedAt), font: AppTypography.body,
@@ -59,7 +84,7 @@ final class ProviderSectionView: NSView {
             checked.alignment = .right
             addSubview(checked)
         }
-        y += 18 + 7
+        y += 18 + 10
 
         switch snapshot.state {
         case .idle:
@@ -94,7 +119,7 @@ final class ProviderSectionView: NSView {
             }
             for (index, window) in (snapshot.displayedWindows ?? windows).enumerated() {
                 y = addWindowRow(window, top: y, hPad: hPad, contentWidth: contentWidth)
-                y += (index < windows.count - 1) ? 10 : 8
+                y += (index < windows.count - 1) ? 12 : 11
             }
         }
 
@@ -111,7 +136,7 @@ final class ProviderSectionView: NSView {
                               x: hPad, y: y + 1, width: nameWidth, height: 18))
 
         let percentField = plainLabel(Format.usageLabel(usedPercent: window.usedPercent),
-                                      font: AppTypography.usage, color: tint,
+                                      font: AppTypography.usage, color: Severity.forUsed(window.usedPercent) == .calm ? .labelColor : tint,
                                       x: hPad + nameWidth, y: y, width: percentWidth, height: 19)
         percentField.alignment = .right
         addSubview(percentField)
@@ -133,7 +158,7 @@ final class ProviderSectionView: NSView {
 
     private func color(for severity: Severity) -> NSColor {
         switch severity {
-        case .calm: return .systemGreen
+        case .calm: return accent
         case .warning: return .systemOrange
         case .critical: return .systemRed
         }
@@ -365,7 +390,7 @@ final class ProgressBarView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let radius = bounds.height / 2
-        NSColor.quaternaryLabelColor.setFill()
+        tint.withAlphaComponent(0.18).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
 
         let clamped = min(max(percent, 0), 100)
