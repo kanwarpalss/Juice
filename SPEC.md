@@ -112,6 +112,10 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 
 ## 6. Current State
 
+Provider headings use bundled vector marks. Claude keeps the coral starburst and
+ChatGPT follows the system label color. The logo change leaves signing and Keychain
+behavior unchanged. A separate long-lived credential helper was declined for now.
+
 **2026-12-16:** Each quota has a separate card. The vertical line tracks the
 fraction of the reported window remaining. Hover shows both values. The countdown
 tick moves the line independently of polls. Missing, expired or inconsistent timing
@@ -231,6 +235,9 @@ The bundle ID is `com.kanwar.juice` and the Keychain service is `Juice`.
 "Launch at Login" uses the new identity through `SMAppService`. Both registrations reported enabled after relaunch.
 
 ## 11. Provenance
+
+The Claude and OpenAI marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons).
+The installer bundles both SVGs and the MIT notice from `Artwork/`.
 
 Not affiliated with Anthropic or OpenAI. Uses undocumented internal endpoints that may
 change without notice. Approach and endpoint knowledge adapted from the MIT-licensed

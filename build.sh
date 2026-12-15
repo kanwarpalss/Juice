@@ -14,6 +14,7 @@ echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" dist/Juice.iconset
 cp "$BIN" "$APP/Contents/MacOS/Juice"
+cp -R Artwork "$APP/Contents/Resources/Artwork"
 for size in 16 32 128 256 512; do
   "$BIN" --app-icon "dist/Juice.iconset/icon_${size}x${size}.png" "$size"
   "$BIN" --app-icon "dist/Juice.iconset/icon_${size}x${size}@2x.png" "$((size * 2))"

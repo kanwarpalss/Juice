@@ -25,6 +25,26 @@ final class MenuRule: NSView {
 /// menu's size always matches its real content.
 final class ProviderSectionView: NSView {
 
+    // The native check and swift run are unbundled. Installed builds use signed resources.
+    private static let logos: [String: NSImage] = {
+        let root = Bundle.main.bundleURL.pathExtension == "app"
+            ? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+            : URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent()
+        var images: [String: NSImage] = [:]
+        for name in SessionJuice.providerOrder {
+            let path = root.appendingPathComponent("Artwork/\(name).svg")
+            guard let image = NSImage(contentsOf: path) else {
+                NSLog("Juice could not load the %@ logo", name)
+                continue
+            }
+            image.size = NSSize(width: 18, height: 18)
+            image.isTemplate = name == "ChatGPT"
+            images[name] = image
+        }
+        return images
+    }()
+
     static let width: CGFloat = 488
     static let horizontalInset: CGFloat = 16
     private let accent: NSColor
@@ -79,10 +99,9 @@ final class ProviderSectionView: NSView {
         let contentWidth = Self.width - hPad * 2
         var y: CGFloat = 12
 
-        let symbol = snapshot.name == "Claude" ? "sun.max.fill" : "hexagon"
         let icon = NSImageView(frame: NSRect(x: hPad, y: y, width: 18, height: 18))
-        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        icon.contentTintColor = snapshot.name == "Claude" ? .systemOrange : accent
+        icon.image = Self.logos[snapshot.name]
+        if snapshot.name == "ChatGPT" { icon.contentTintColor = .labelColor }
         addSubview(icon)
         let heading = plainLabel(snapshot.name, font: AppTypography.provider,
                                  color: .labelColor, x: hPad + 23, y: y, width: contentWidth - 139, height: 18)

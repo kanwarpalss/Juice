@@ -146,6 +146,13 @@ claude.reply(usage(24, reset: originalReset, weekly: true))
 waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("76% left") }
 
 check(labels().filter { ["Claude", "ChatGPT"].contains($0) } == ["Claude", "ChatGPT"], "simple headings in order")
+let logos = panel.subviews.compactMap { $0 as? ProviderSectionView }.compactMap {
+    $0.subviews.compactMap { ($0 as? NSImageView)?.image }.first
+}
+check(logos.count == 2 && !logos[0].isTemplate && logos[1].isTemplate,
+      "Claude keeps its original color and ChatGPT adapts to the appearance")
+check(logos.allSatisfy { $0.isValid && $0.size == NSSize(width: 18, height: 18) },
+      "both provider marks load at the heading size")
 if let directory = ProcessInfo.processInfo.environment["JUICE_PREVIEW"] {
     for name in [NSAppearance.Name.aqua, .darkAqua] {
         panel.appearance = NSAppearance(named: name)
