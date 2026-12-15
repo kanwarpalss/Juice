@@ -5,7 +5,7 @@ import ServiceManagement
 let options = Array(CommandLine.arguments.dropFirst())
 if options == ["--enable-login"] || options == ["--login-status"] {
     let login = SMAppService.mainApp
-    if options == ["--enable-login"], login.status == .notRegistered {
+    if options == ["--enable-login"], login.status == .notRegistered || login.status == .notFound {
         do { try login.register() }
         catch {
             print("Could not register Juice at login: \(error.localizedDescription)")
