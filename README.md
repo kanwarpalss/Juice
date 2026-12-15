@@ -47,7 +47,10 @@ your macOS Keychain and is sent only to `api.anthropic.com`.
 | Read the same usage in Terminal | `/Applications/Juice.app/Contents/MacOS/Juice --dump` |
 | Remove the Claude token | Reconnect Claude… → Remove Token |
 
-Usage is consistently shown as **% used** inside the menu. The carton shows **remaining**.
+The solid bar shows **quota left**. Stripes show what you’ve used. The vertical line
+shows the fraction of the period left. If the bar ends before the line, you’re
+using quota faster than an even pace. Hover for the numbers. Missing or expired
+timing data hides the line until a valid update arrives.
 Green is under 80% used, orange is 80–94%, and red is 95% or more.
 Juice checks both providers every five minutes, on opening, and on demand. Each provider's
 rows and the carton update as soon as its reply arrives, including while Juice is open.

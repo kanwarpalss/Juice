@@ -47,7 +47,7 @@ func waitFor(_ description: String, _ condition: () -> Bool) {
 func usage(_ percent: Double, reset: Date, weekly: Bool = false) -> ProviderState {
     var windows = [JuiceCore.Window(label: "Session (5h)", usedPercent: percent, resetsAt: reset, duration: 18_000)]
     if weekly {
-        windows.append(JuiceCore.Window(label: "Weekly (7d)", usedPercent: 32, resetsAt: reset, duration: 604_800))
+        windows.append(JuiceCore.Window(label: "Weekly (7d)", usedPercent: 32, resetsAt: reset.addingTimeInterval(345_600), duration: 604_800))
     }
     return .ok(planLabel: nil, windows: windows, rateLimited: false)
 }
@@ -71,6 +71,18 @@ for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecItemNotFound
     check(result == (status == errSecItemNotFound ? .missing : .blocked), "denied or unreadable is distinct from absent")
 }
 
+let baseline = Date()
+let referenceWindow = JuiceCore.Window(label: "Session (5h)", usedPercent: 38,
+                                       resetsAt: baseline.addingTimeInterval(13_500), duration: 18_000)
+let referenceSection = ProviderSectionView(snapshot: ProviderSnapshot(name: "Claude",
+    state: .ok(planLabel: nil, windows: [referenceWindow], rateLimited: false), fetchedAt: baseline), now: baseline)
+let marker = descendants(referenceSection).compactMap { $0 as? ProgressBarView }.first!
+check(marker.timeLeft == 75 && marker.toolTip?.contains("62% left") == true, "time and quota have independent fills")
+referenceSection.updateResetLabels(now: baseline.addingTimeInterval(15))
+check(abs((marker.timeLeft ?? 0) - (75 - 15.0 / 180)) < 0.00001, "clock tick advances marker")
+referenceSection.updateResetLabels(now: baseline.addingTimeInterval(13_500))
+check(marker.timeLeft == nil && marker.toolTip == "62% left", "expiry hides marker without guessing a refill")
+
 let codex = TestProvider("ChatGPT")
 let claude = TestProvider("Claude")
 claude.immediate = .notConnected("Claude is disconnected.")
@@ -87,7 +99,7 @@ let panel = popover.contentViewController!.view
 waitFor("the status item has entered the menu bar") { statusButton.window?.frame.isEmpty == false }
 RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 let reload = descendants(panel).compactMap { $0 as? NSButton }.first { $0.toolTip == "Refresh usage" }!
-let originalReset = Date().addingTimeInterval(1_820)
+let originalReset = Date().addingTimeInterval(16_820)
 let nextReset = Date().addingTimeInterval(6_320)
 
 func labels() -> [String] {
@@ -99,7 +111,7 @@ func waitForOpenRows(_ description: String, _ condition: () -> Bool) {
 }
 
 codex.reply(usage(7, reset: originalReset, weekly: true))
-waitFor("startup finishes without opening the popover") { reload.isEnabled && labels().contains("7% used") }
+waitFor("startup finishes without opening the popover") { reload.isEnabled && labels().contains("93% left") }
 claude.immediate = nil
 var cartonFrame: NSRect { statusButton.window!.convertToScreen(statusButton.convert(statusButton.bounds, to: nil)) }
 var cartonPoint: NSPoint { NSPoint(x: cartonFrame.midX, y: cartonFrame.midY) }
@@ -124,14 +136,14 @@ waitForOpenRows("reopening joins a request already in flight") { labels().contai
 check(codex.requests == 2 && claude.requests == 2, "reopening did not duplicate an unfinished request")
 
 codex.reply(usage(64, reset: nextReset, weekly: true))
-let expectedUsage = ProcessInfo.processInfo.environment["JUICE_REFRESH_TEST_FAIL"] == "1" ? "65% used" : "64% used"
+let expectedUsage = ProcessInfo.processInfo.environment["JUICE_REFRESH_TEST_FAIL"] == "1" ? "35% left" : "36% left"
 waitForOpenRows("the fetched Codex percentage and reset apply before Claude replies") {
     labels().contains(expectedUsage) && labels().contains { $0.hasSuffix("(in 1h 45m)") }
 }
-check(!labels().contains("7% used") && !reload.isEnabled, "the old quota disappears while the sibling is still loading")
-check(statusButton.toolTip?.contains("64% used") == true, "the carton tooltip uses the same snapshot as the rows")
+check(!labels().contains("93% left") && !reload.isEnabled, "the old quota disappears while the sibling is still loading")
+check(statusButton.toolTip?.contains("36% left") == true, "the carton tooltip uses the same snapshot as the rows")
 claude.reply(usage(24, reset: originalReset, weekly: true))
-waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("24% used") }
+waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("76% left") }
 
 check(labels().filter { ["Claude", "ChatGPT"].contains($0) } == ["Claude", "ChatGPT"], "simple headings in order")
 if let directory = ProcessInfo.processInfo.environment["JUICE_PREVIEW"] {
@@ -155,10 +167,10 @@ reload.performClick(nil)
 check(codex.requests == 3 && claude.requests == 3, "reload starts both requests immediately while open")
 codex.reply(.notConnected("Test Codex sign-in required."))
 waitForOpenRows("a failed sign-in replaces both quota rows in place") {
-    labels().contains("Test Codex sign-in required.") && !labels().contains("64% used") && labels().filter { $0 == "Weekly (7d)" }.count == 1
+    labels().contains("Test Codex sign-in required.") && !labels().contains("36% left") && labels().filter { $0 == "Weekly (7d)" }.count == 1
 }
 check(popover.contentSize.height < twoWindowHeight, "the open popover fits the new provider shape")
-check(labels().contains("24% used"), "an error does not drop the other provider's last reading")
+check(labels().contains("76% left"), "an error does not drop the other provider's last reading")
 check(descendants(panel).compactMap { $0 as? NSButton }.contains { $0.title == "Reconnect ChatGPT…" },
       "a sign-in failure immediately supplies the reconnect action")
 claude.reply(.failed("Test Claude request failed."))
@@ -171,7 +183,7 @@ waitForOpenRows("quick reopen after failure starts a new request") { codex.reque
 codex.reply(usage(41, reset: nextReset))
 claude.reply(usage(12, reset: originalReset))
 waitForOpenRows("recovery replaces both errors with the new usage windows") {
-    reload.isEnabled && labels().contains("41% used") && labels().contains("12% used")
+    reload.isEnabled && labels().contains("59% left") && labels().contains("88% left")
 }
 check(!labels().contains("Weekly (7d)"), "a removed window does not reappear after recovery")
 let outside = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
@@ -197,7 +209,7 @@ sendClick(to: outside)
 waitFor("clicking another window dismisses Juice") { !popover.isShown }
 codex.reply(usage(57, reset: nextReset))
 claude.reply(usage(18, reset: originalReset))
-waitFor("late replies settle") { reload.isEnabled && labels().contains("57% used") }
+waitFor("late replies settle") { reload.isEnabled && labels().contains("43% left") }
 check(!popover.isShown, "late replies do not reopen the menu")
 let settledRequests = codex.requests
 claude.immediate = usage(18, reset: originalReset)

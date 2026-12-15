@@ -265,6 +265,16 @@ T.group("format") {
     T.eq(Format.refreshedStatus(now.addingTimeInterval(-12), now: now), "Refreshed 12s ago",
          "header refresh age is human-readable")
 
+    for duration: Double in [18_000, 604_800] {
+        func marker(_ seconds: Double) -> Double? {
+            Format.timeLeftPercent(Window(label: "Quota", usedPercent: 39,
+                resetsAt: now.addingTimeInterval(seconds), duration: duration), now: now)
+        }
+        T.eq(marker(duration), 100, "the time marker starts at the right")
+        T.eq(marker(duration / 4), 25, "one quarter of the period remains independent of quota")
+        T.isNil(marker(0), "past the deadline, hide the marker until refresh")
+        T.isNil(marker(duration + 1), "impossible reset hides the marker")
+    }
     let fiveHours: TimeInterval = 18_000
     T.eq(Format.elapsedPeriodPercent(resetsAt: now.addingTimeInterval(fiveHours), duration: fiveHours, now: now),
          0, "a newly opened period is zero percent elapsed")
@@ -359,14 +369,14 @@ T.group("severity") {
          "a Claude 429 preserves the separate weekly window")
     let limitedSection = MenuText.section(for: limitedClaude)
     T.eq(limitedSection.rows.count, 2, "limit state does not add a redundant warning row")
-    T.check(limitedSection.rows.first?.primary.contains("100% used") == true,
-            "limit state renders the session as 100% used")
+    T.check(limitedSection.rows.first?.primary.hasSuffix("░░░░░░░░░░  0% left") == true,
+            "limit state renders an empty session")
 
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let datedWindow = Window(label: "Session (5h)", usedPercent: 7, resetsAt: now.addingTimeInterval(960),
                              duration: 18_000)
     let datedRow = MenuText.row(for: datedWindow, now: now)
-    T.check(datedRow.primary.contains("Session (5h)") && datedRow.primary.hasSuffix("7% used"),
+    T.check(datedRow.primary.contains("Session (5h)") && datedRow.primary.hasSuffix("93% left · 5% of the window remaining"),
             "the formatted countdown preserves the quota label and value")
     T.check(datedRow.secondary?.contains("Resets") == true && datedRow.secondary?.hasSuffix("(in 16m)") == true,
             "the rendered reset line keeps the reset time and the remaining time together")
@@ -394,9 +404,9 @@ T.group("tooltip") {
 
     let tip = MenuText.tooltip([claude, chatgpt])
     T.eq(tip.split(separator: "\n").count, 3, "all three windows appear in the tooltip")
-    T.check(tip.contains("Claude Session (5h): 38% used"), "claude session line")
-    T.check(tip.contains("Claude Weekly (7d): 21% used"), "claude weekly line")
-    T.check(tip.contains("ChatGPT Weekly (7d): 7% used"), "chatgpt weekly line")
+    T.check(tip.contains("Claude Session (5h): 62% left"), "claude session line")
+    T.check(tip.contains("Claude Weekly (7d): 79% left"), "claude weekly line")
+    T.check(tip.contains("ChatGPT Weekly (7d): 93% left"), "chatgpt weekly line")
     T.eq(MenuText.section(for: chatgpt).header, "ChatGPT", "the menu identifies the quota source")
 
     let disconnected = ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil)

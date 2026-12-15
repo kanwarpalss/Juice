@@ -33,7 +33,21 @@ public enum Format {
         "\(Int(value.rounded()))%"
     }
 
-    /// Usage is always expressed in the same direction: "38% used".
+    public static func leftLabel(_ window: Window) -> String {
+        "\(percent(window.remainingPercent)) left"
+    }
+
+    /// Both fill and marker count down. A reset beyond the period is inconsistent.
+    public static func timeLeftPercent(_ window: Window, now: Date) -> Double? {
+        guard let reset = window.resetsAt, let duration = window.duration,
+              reset > now, reset.timeIntervalSince(now) <= duration,
+              durationLabel(duration) != nil, reset <= Date.distantFuture,
+              let elapsed = elapsedPeriodPercent(resetsAt: reset, duration: duration, now: now)
+        else { return nil }
+        return 100 - elapsed
+    }
+
+    /// Explicit usage for secondary details only.
     public static func usageLabel(usedPercent: Double) -> String {
         "\(percent(max(0, usedPercent))) used"
     }

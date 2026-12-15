@@ -45,13 +45,21 @@ public enum MenuText {
         return Section(header: header, rows: rows)
     }
 
+    public static let paceLegend = "┃  Time left at an even pace"
+
+    public static func paceDetail(_ window: Window, now: Date) -> String {
+        let quota = Format.leftLabel(window)
+        guard let pace = Format.timeLeftPercent(window, now: now) else { return quota }
+        return "\(quota) · \(Format.percent(pace)) of the window remaining"
+    }
+
     public static func row(for window: Window, now: Date = Date()) -> Row {
         let label = window.label.count >= labelWidth
             ? window.label
             : window.label + String(repeating: " ", count: labelWidth - window.label.count)
         let primary = "\(Severity.forUsed(window.usedPercent).dot)  \(label)"
-            + "\(Format.bar(usedPercent: window.usedPercent))  "
-            + Format.usageLabel(usedPercent: window.usedPercent)
+            + "\(Format.bar(usedPercent: window.remainingPercent))  "
+            + paceDetail(window, now: now)
         let secondary = "        \(Format.resetPhrase(window.resetsAt, now: now))"
         return Row(primary: primary, secondary: secondary)
     }
@@ -72,7 +80,7 @@ public enum MenuText {
             switch snapshot.state {
             case .ok(_, let windows, _) where !windows.isEmpty:
                 for window in snapshot.displayedWindows ?? windows {
-                    lines.append("\(snapshot.name) \(window.label): \(Format.usageLabel(usedPercent: window.usedPercent))")
+                    lines.append("\(snapshot.name) \(window.label): \(Format.leftLabel(window))")
                 }
             case .notConnected:
                 lines.append("\(snapshot.name): not connected")

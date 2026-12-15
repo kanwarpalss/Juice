@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 ---
 
@@ -14,7 +14,7 @@ five-hour session allowance. Click it to see:
 - **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
 - **ChatGPT** — quota usage from the local Codex sign-in. The reported duration identifies each window.
 
-Each quota has one usage bar, % used, and a reset line with both the local date and time
+Each quota has one remaining-quota bar, % left, and a reset line with both the local date and time
 and the remaining time in parentheses. For example, `Resets today at 8:00 PM (in 4h 30m)`.
 
 ## 2. Why it exists
@@ -108,8 +108,14 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D29 | Use Juice throughout and handle dismissal explicitly | Keep compatibility identifiers and transient auto-close | A second carton click could close then immediately reopen the menu. The Juice identity supersedes D24 and explicit dismissal supersedes D27's transient behavior. |
 | D30 | Disable login Keychain interaction during each automatic read and show blocked access in the menu | Rely on LAContext alone | The file-based Keychain still prompted with LAContext alone. Limit interactive access to explicit user actions. |
 | D31 | The carton toggles on left press. Outside monitors ignore its screen frame. | Let both the monitor and button dismiss the menu | One press could close and reopen it. Test both deliveries together, including the release and a subsequent click. |
+| D32 | Show remaining quota beside a solid bar with striped usage and a time-left marker | Put the reset label over the marker or compare used quota with time left | Both quantities count down in the same direction. The reset stays visible below the track. Supersedes D16’s percentage direction and D23’s quota type size. |
 
 ## 6. Current State
+
+**2026-12-16:** Each quota has a separate card. The vertical line tracks the
+fraction of the reported window remaining. Hover shows both values. The countdown
+tick moves the line independently of polls. Missing, expired or inconsistent timing
+hides it without inventing a refill.
 
 The native click regression now waits for a visible status item and clicks the actual
 carton to open, close and reopen, during and after refresh. It also checks a neighboring
@@ -166,7 +172,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 
 ## 8. Testing
 
-`swift run JuiceTests` — 443 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 451 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
@@ -202,7 +208,7 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 `/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
-For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
+Keep the marker and remaining quota in the same direction. Check both ends of the bar and a clock tick without new usage. For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
 `--dump` checks provider data without exercising the visible popover. Run the complete click sequence. A close-only check missed an immediate reopen.
 
 Latest provider check: both providers on the MacBook matched official usage readouts;
