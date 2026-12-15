@@ -1,12 +1,12 @@
 # Juice 🧃
 
-A little juice carton in your Mac menu bar that shows how much Claude and Codex
+A little juice carton in your Mac menu bar that shows how much Claude and ChatGPT
 session allowance you have left. Click it for each quota, reset time and countdown.
 
 ## The carton
 
 The liquid level shows the **average percentage remaining across available five-hour
-Claude and Codex sessions**. It is a percentage summary of separate allowances, not a
+Claude and ChatGPT sessions**. It is a percentage summary of separate allowances, not a
 pool of transferable tokens. Weekly limits stay in the menu and do not affect the carton.
 
 Hover for the average and each provider's contribution. With one available provider,
@@ -28,13 +28,11 @@ The installer runs the complete suite, builds and signs `Juice.app`, installs it
 `/Applications`, and launches it. Command Line Tools is enough; Xcode is not required.
 Previous app bundles are kept in `~/Library/Application Support/Juice/Previous Versions`.
 
-Juice was formerly Juice. The installer replaces that menu-bar app. Its hidden
-bundle identifier and Keychain service retain their original values so saved connections
-and app identity carry over. Credentials are never copied into files or logs.
+Click the carton again or click outside the menu to dismiss it.
 
 ## Connect
 
-**Codex** uses your existing local Codex sign-in automatically.
+**ChatGPT** uses your existing local Codex sign-in automatically.
 
 **Claude:** run `claude setup-token`, copy the result, then click the carton →
 **Reconnect Claude…** and paste it into the secure field. The token goes only into

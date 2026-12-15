@@ -104,10 +104,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }) {
             clickMonitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown), handler: { [weak self] event in
             guard let self else { return event }
-            // Let the carton toggle on mouse-up without closing and reopening it.
-            if event.window !== self.panel.window && event.window !== self.statusItem.button?.window {
+            if event.type == .keyDown {
+                guard event.keyCode == 53 else { return event }
+                self.popover.performClose(nil)
+                return nil
+            }
+            if let window = event.window, window === self.statusItem.button?.window {
+                // Consume the press so the button cannot start a second click action.
+                self.popover.performClose(nil)
+                return nil
+            }
+            if event.window !== self.panel.window {
                 self.popover.performClose(nil)
             }
             return event
@@ -177,7 +186,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let controller = NSViewController()
         controller.view = panel
         popover.contentViewController = controller
-        popover.behavior = .transient
+        // Own dismissal so AppKit cannot close on mouse-down and toggle back on mouse-up.
+        popover.behavior = .applicationDefined
         popover.animates = false
         popover.delegate = self
 

@@ -43,7 +43,7 @@ so if it is right, the menu is right. `--icon <path> [size] [remaining|unknown]`
 
 - **The carton is a five-hour summary.** `SessionJuice` is the only aggregation source.
   Weekly quotas never influence its fill. Unknown, expired or stale readings must not
-  become a fake zero or refill. Preserve the legacy bundle/Keychain IDs during renames.
+  become a fake zero or refill. Use only Juice branding, bundle ID `com.kanwar.juice` and Keychain service `Juice`.
 
 ## Scope
 

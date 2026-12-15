@@ -94,7 +94,7 @@ trigger.performClick(nil)
 waitForOpenRows("first open starts both requests") { codex.requests == 2 && claude.requests == 2 }
 check(!reload.isEnabled, "reload is busy until the current request finishes")
 
-trigger.performClick(nil)
+sendClick(to: statusButton.window!)
 waitFor("second carton click closes the popover") { !popover.isShown }
 trigger.performClick(nil)
 waitForOpenRows("reopening joins a request already in flight") { labels().contains("Refreshing…") }

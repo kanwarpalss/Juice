@@ -62,7 +62,7 @@ come from the **response headers**, not the body:
 | `anthropic-ratelimit-unified-7d-opus-utilization` | weekly Opus cap, when present |
 
 Auth: a token from `claude setup-token`, pasted by the user into the Connect window,
-stored in the macOS Keychain under the compatibility service `Juice` / account
+stored in the macOS Keychain under the service `Juice` / account
 `anthropic-oauth-token`. The service remains unchanged through the Juice rename.
 
 ### ChatGPT
@@ -105,8 +105,12 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
 | D27 | Use a transient status popover and fetch on every open and on Reload | Throttle opens and stage replies until a native menu closes | The popover can display a changed quota or a connection error as soon as the provider replies. Its height follows the current rows, including changes in window count. Concurrent triggers share one request batch. Supersedes D12 and D15's refresh behavior. |
 | D28 | Monitor local and other-app mouse downs while open. Show Claude first in sage and ChatGPT second in teal, with heavier rules. | Rely only on transient dismissal and use a single bright green | Accessory popovers could stay open on outside clicks. Neutral ordinary percentages and subtle tints distinguish sections while preserving orange and red warnings. |
+| D29 | Use Juice throughout and handle dismissal explicitly | Keep compatibility identifiers and transient auto-close | A second carton click could close then immediately reopen the menu. The Juice identity supersedes D24 and explicit dismissal supersedes D27's transient behavior. |
 
 ## 6. Current State
+
+The title uses berry and rose. Juice controls dismissal directly to prevent a second
+carton click from reopening the menu. Use Juice for all branding and identifiers.
 
 **2026-12-15 MacBook Pro:** Installed the Claude-first menu. All 443 core checks and the native refresh and dismissal checks passed. Inspected both appearance previews and installed usage rows.
 
@@ -179,8 +183,7 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
 For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
-`--dump` checks provider data without exercising the visible popover. The rename to Juice
-is recorded in `b553519`.
+`--dump` checks provider data without exercising the visible popover. The native check sends a mouse press to the actual status window for dismissal.
 
 Latest provider check: both providers on the MacBook matched official usage readouts;
 the exact average and production carton raster agreed. No account values are stored here.
@@ -196,10 +199,9 @@ When moving an existing checkout from the old name, run `swift package clean` on
 Swift module caches embed their original absolute path. Then install from that machine's
 clean `main` with `./build.sh install`. The installer runs
 the full suite, assembles the complete ICNS set, signs and checks the bundle before
-stopping either app. Previous bundles are moved to
+stopping Juice. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
-The stable bundle ID `com.kanwar.juice` and Keychain service `Juice` intentionally
-preserve existing app identity and credentials. Do not rename those compatibility keys.
+The bundle ID is `com.kanwar.juice` and the Keychain service is `Juice`.
 "Launch at Login" remains the existing `SMAppService` toggle.
 
 ## 11. Provenance

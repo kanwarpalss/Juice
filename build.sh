@@ -26,7 +26,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Juice</string>
   <key>CFBundleDisplayName</key><string>Juice</string>
-  <!-- Stable compatibility ID preserves the existing app identity and Login Items. -->
   <key>CFBundleIdentifier</key><string>com.kanwar.juice</string>
   <key>CFBundleVersion</key><string>2.0</string>
   <key>CFBundleShortVersionString</key><string>2.0</string>
@@ -45,16 +44,13 @@ echo "==> Built $APP"
 if [[ "${1:-}" == "install" ]]; then
   echo "==> Installing to /Applications"
   pkill -x Juice 2>/dev/null || true
-  pkill -x Juice 2>/dev/null || true
   sleep 1
   BACKUP_DIR="$HOME/Library/Application Support/Juice/Previous Versions"
   STAMP="$(date +%Y%m%d-%H%M%S)"
-  for previous in Juice Juice; do
-    if [[ -d "/Applications/$previous.app" ]]; then
-      mkdir -p "$BACKUP_DIR"
-      mv "/Applications/$previous.app" "$BACKUP_DIR/$previous-$STAMP.app"
-    fi
-  done
+  if [[ -d /Applications/Juice.app ]]; then
+    mkdir -p "$BACKUP_DIR"
+    mv /Applications/Juice.app "$BACKUP_DIR/Juice-$STAMP.app"
+  fi
   ditto "$APP" /Applications/Juice.app
   open /Applications/Juice.app
   echo "==> Juice launched. Look for the carton in your menu bar."
