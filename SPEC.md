@@ -109,6 +109,11 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 
 ## 6. Current State
 
+**2026-12-15, both Macs:** Installed the Juice-only build from `aaa471e`. Both Macs passed
+443 checks and the native refresh and dismissal suite. The MacBook's Claude service was
+renamed in place. Both providers returned usage there. The Mini has ChatGPT connected
+and Claude disconnected. Both Git branches were rewritten, so use the current Git IDs.
+
 The title uses berry and rose. Juice controls dismissal directly to prevent a second
 carton click from reopening the menu. Use Juice for all branding and identifiers.
 
@@ -147,6 +152,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
+| K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login may need re-enabling after the bundle identity change. | Low |
 | K5 | Native checks use the carton action on a visible test button and the real reload control. Outside clicks in a second test window pass. Direct cross-app dismissal remains unchecked because desktop access timed out. The Connect window's paste behavior still needs a direct UI check. | Low |
 
 ## 8. Testing
@@ -202,7 +208,7 @@ the full suite, assembles the complete ICNS set, signs and checks the bundle bef
 stopping Juice. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
 The bundle ID is `com.kanwar.juice` and the Keychain service is `Juice`.
-"Launch at Login" remains the existing `SMAppService` toggle.
+"Launch at Login" uses the new identity through `SMAppService`. Its previous setting was not independently observable.
 
 ## 11. Provenance
 
