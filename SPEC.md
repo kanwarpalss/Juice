@@ -106,13 +106,17 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D27 | Use a transient status popover and fetch on every open and on Reload | Throttle opens and stage replies until a native menu closes | The popover can display a changed quota or a connection error as soon as the provider replies. Its height follows the current rows, including changes in window count. Concurrent triggers share one request batch. Supersedes D12 and D15's refresh behavior. |
 | D28 | Monitor local and other-app mouse downs while open. Show Claude first in sage and ChatGPT second in teal, with heavier rules. | Rely only on transient dismissal and use a single bright green | Accessory popovers could stay open on outside clicks. Neutral ordinary percentages and subtle tints distinguish sections while preserving orange and red warnings. |
 | D29 | Use Juice throughout and handle dismissal explicitly | Keep compatibility identifiers and transient auto-close | A second carton click could close then immediately reopen the menu. The Juice identity supersedes D24 and explicit dismissal supersedes D27's transient behavior. |
+| D30 | Disable login Keychain interaction during each automatic read and show blocked access in the menu | Rely on LAContext alone | The file-based Keychain still prompted with LAContext alone. Limit interactive access to explicit user actions. |
 
 ## 6. Current State
 
+**2026-12-15:** Both Macs run `1cca193`. Launch at Login reports enabled on both after
+relaunch. Both providers returned matching usage on repeated silent desktop reads.
+443 core checks and native checks passed on both. No logout was performed.
+
 **2026-12-15, both Macs:** Installed the Juice-only build from `aaa471e`. Both Macs passed
 443 checks and the native refresh and dismissal suite. The MacBook's Claude service was
-renamed in place. Both providers returned usage there. The Mini has ChatGPT connected
-and Claude disconnected. Both Git branches were rewritten, so use the current Git IDs.
+renamed in place. Both providers returned usage there. The Mini initially had only ChatGPT connected. Both Git branches were rewritten, so use the current Git IDs.
 
 The title uses berry and rose. Juice controls dismissal directly to prevent a second
 carton click from reopening the menu. Use Juice for all branding and identifiers.
@@ -149,10 +153,10 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | # | Issue | Severity |
 |---|---|---|
 | K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. Live session/weekly readings and reset times matched on 2026-12-13. | Medium |
-| K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
+| K2 | A changed ad-hoc signature may need explicit reauthorization after a rebuild. Automatic checks show access errors without prompting. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
-| K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login may need re-enabling after the bundle identity change. | Low |
+| K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login now reports enabled on both Macs. | Low |
 | K5 | Native checks use the carton action on a visible test button and the real reload control. Outside clicks in a second test window pass. Direct cross-app dismissal remains unchecked because desktop access timed out. The Connect window's paste behavior still needs a direct UI check. | Low |
 
 ## 8. Testing
@@ -183,6 +187,11 @@ before the status field was allowed to wrap. These checks supplement the core su
 
 ## 9. Handoff
 
+Use the installed binary's `--login-status` to check registration and `--enable-login`
+to request it. Check Claude from the signed-in desktop session. An SSH session can
+see a locked Keychain. Only use `--authorize-claude` for an explicit interactive
+authorization. Never loop or export a token. The one-time transfer approval is spent.
+
 Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 `./build.sh` tests and builds; `./build.sh install` installs and launches.
 `/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
@@ -208,7 +217,7 @@ the full suite, assembles the complete ICNS set, signs and checks the bundle bef
 stopping Juice. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
 The bundle ID is `com.kanwar.juice` and the Keychain service is `Juice`.
-"Launch at Login" uses the new identity through `SMAppService`. Its previous setting was not independently observable.
+"Launch at Login" uses the new identity through `SMAppService`. Both registrations reported enabled after relaunch.
 
 ## 11. Provenance
 
