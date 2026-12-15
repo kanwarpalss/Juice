@@ -15,7 +15,7 @@ public struct SessionJuice: Equatable {
     }
 
     public var tooltip: String {
-        var lines = ["Juice — 5h session allowance"]
+        var lines = ["Juice — session allowance"]
         if let remainingPercent {
             let scope = readings.count > 1 ? "average remaining" : "remaining (one provider)"
             lines.append("\(Format.percent(remainingPercent)) \(scope)")
@@ -23,7 +23,7 @@ public struct SessionJuice: Equatable {
             lines.append("Session juice unavailable")
         }
         lines += readings.map { "\($0.provider): \(Format.percent($0.remainingPercent)) remaining" }
-        lines += unavailableProviders.map { "\($0): 5h session unavailable" }
+        lines += unavailableProviders.map { "\($0): session unavailable" }
         return lines.joined(separator: "\n")
     }
 

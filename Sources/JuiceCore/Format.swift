@@ -4,18 +4,16 @@ import Foundation
 /// If a percentage or a reset time is formatted anywhere else, it will drift.
 public enum Format {
 
-    /// Keep the heading and its adjoining duration tied to the same reported value.
+    /// Name standard windows by duration. Keep exact units for unfamiliar periods.
     public static func windowLabel(duration: TimeInterval?) -> String {
         guard let duration, let period = durationLabel(duration) else {
             return "Usage (period unknown)"
         }
-        let name: String
         switch duration {
-        case 18_000: name = "Session"
-        case 604_800: name = "Weekly"
-        default: name = "Usage"
+        case 18_000: return "Session"
+        case 604_800: return "Weekly"
+        default: return "Usage (\(period))"
         }
-        return "\(name) (\(period))"
     }
 
     /// Exact units only: never round a different period into a five-hour/seven-day one.
@@ -102,6 +100,14 @@ public enum Format {
         formatter.setLocalizedDateFormatFromTemplate(cal.isDate(date, equalTo: now, toGranularity: .year)
                                                      ? "EEEMMMd" : "EEEyMMMd")
         return "\(formatter.string(from: date)) at \(time)"
+    }
+
+    public static func resetPhrase(for window: Window, now: Date) -> String {
+        guard window.duration == 18_000, let date = window.resetsAt,
+              (Date.distantPast...Date.distantFuture).contains(date) else {
+            return resetPhrase(window.resetsAt, now: now)
+        }
+        return date > now ? "Resets \(countdown(to: date, now: now))" : "Reset due (awaiting update)"
     }
 
     /// "Resets today at 2:14 PM (in 1h 42m)".

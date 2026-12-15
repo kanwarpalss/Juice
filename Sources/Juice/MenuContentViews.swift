@@ -87,7 +87,7 @@ final class ProviderSectionView: NSView {
     func updateResetLabels(now: Date) {
         for (window, field, bar) in rows {
             bar.updateTime(now: now)
-            let text = Format.resetPhrase(window.resetsAt, now: now)
+            let text = Format.resetPhrase(for: window, now: now)
             field.stringValue = text
             field.toolTip = text
         }

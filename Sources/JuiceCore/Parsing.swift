@@ -60,18 +60,18 @@ public enum Parsing {
         for key in ambiguous { h.removeValue(forKey: key) }
         var windows: [Window] = []
         if let used = utilizationPercent(h["anthropic-ratelimit-unified-5h-utilization"]) {
-            windows.append(Window(label: "Session (5h)", usedPercent: used,
+            windows.append(Window(label: Format.windowLabel(duration: fiveHours), usedPercent: used,
                                   resetsAt: resetDate(h["anthropic-ratelimit-unified-5h-reset"]),
                                   duration: fiveHours))
         }
         if let used = utilizationPercent(h["anthropic-ratelimit-unified-7d-utilization"]) {
-            windows.append(Window(label: "Weekly (7d)", usedPercent: used,
+            windows.append(Window(label: Format.windowLabel(duration: sevenDays), usedPercent: used,
                                   resetsAt: resetDate(h["anthropic-ratelimit-unified-7d-reset"]),
                                   duration: sevenDays))
         }
         // Opus has its own weekly cap on some plans; show it when present.
         if let used = utilizationPercent(h["anthropic-ratelimit-unified-7d-opus-utilization"]) {
-            windows.append(Window(label: "Weekly Opus (7d)", usedPercent: used,
+            windows.append(Window(label: "Weekly Opus", usedPercent: used,
                                   resetsAt: resetDate(h["anthropic-ratelimit-unified-7d-opus-reset"]),
                                   duration: sevenDays))
         }

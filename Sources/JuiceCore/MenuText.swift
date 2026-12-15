@@ -60,7 +60,7 @@ public enum MenuText {
         let primary = "\(Severity.forUsed(window.usedPercent).dot)  \(label)"
             + "\(Format.bar(usedPercent: window.remainingPercent))  "
             + paceDetail(window, now: now)
-        let secondary = "        \(Format.resetPhrase(window.resetsAt, now: now))"
+        let secondary = "        \(Format.resetPhrase(for: window, now: now))"
         return Row(primary: primary, secondary: secondary)
     }
 

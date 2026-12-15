@@ -45,9 +45,9 @@ func waitFor(_ description: String, _ condition: () -> Bool) {
 }
 
 func usage(_ percent: Double, reset: Date, weekly: Bool = false) -> ProviderState {
-    var windows = [JuiceCore.Window(label: "Session (5h)", usedPercent: percent, resetsAt: reset, duration: 18_000)]
+    var windows = [JuiceCore.Window(label: "Session", usedPercent: percent, resetsAt: reset, duration: 18_000)]
     if weekly {
-        windows.append(JuiceCore.Window(label: "Weekly (7d)", usedPercent: 32, resetsAt: reset.addingTimeInterval(345_600), duration: 604_800))
+        windows.append(JuiceCore.Window(label: "Weekly", usedPercent: 32, resetsAt: reset.addingTimeInterval(345_600), duration: 604_800))
     }
     return .ok(planLabel: nil, windows: windows, rateLimited: false)
 }
@@ -72,7 +72,7 @@ for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecItemNotFound
 }
 
 let baseline = Date()
-let referenceWindow = JuiceCore.Window(label: "Session (5h)", usedPercent: 38,
+let referenceWindow = JuiceCore.Window(label: "Session", usedPercent: 38,
                                        resetsAt: baseline.addingTimeInterval(13_500), duration: 18_000)
 let referenceSection = ProviderSectionView(snapshot: ProviderSnapshot(name: "Claude",
     state: .ok(planLabel: nil, windows: [referenceWindow], rateLimited: false), fetchedAt: baseline), now: baseline)
@@ -138,7 +138,7 @@ check(codex.requests == 2 && claude.requests == 2, "reopening did not duplicate 
 codex.reply(usage(64, reset: nextReset, weekly: true))
 let expectedUsage = ProcessInfo.processInfo.environment["JUICE_REFRESH_TEST_FAIL"] == "1" ? "35% left" : "36% left"
 waitForOpenRows("the fetched Codex percentage and reset apply before Claude replies") {
-    labels().contains(expectedUsage) && labels().contains { $0.hasSuffix("(in 1h 45m)") }
+    labels().contains(expectedUsage) && labels().contains("Resets in 1h 45m")
 }
 check(!labels().contains("93% left") && !reload.isEnabled, "the old quota disappears while the sibling is still loading")
 check(statusButton.toolTip?.contains("36% left") == true, "the carton tooltip uses the same snapshot as the rows")
@@ -146,6 +146,8 @@ claude.reply(usage(24, reset: originalReset, weekly: true))
 waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("76% left") }
 
 check(labels().filter { ["Claude", "ChatGPT"].contains($0) } == ["Claude", "ChatGPT"], "simple headings in order")
+check(labels().filter { $0.hasPrefix("Resets in ") }.count == 2, "both session rows show just the countdown")
+check(labels().filter { $0.contains(" (in ") }.count == 2, "weekly rows retain their dates and countdowns")
 let logos = panel.subviews.compactMap { $0 as? ProviderSectionView }.compactMap {
     $0.subviews.compactMap { ($0 as? NSImageView)?.image }.first
 }
@@ -174,7 +176,7 @@ reload.performClick(nil)
 check(codex.requests == 3 && claude.requests == 3, "reload starts both requests immediately while open")
 codex.reply(.notConnected("Test Codex sign-in required."))
 waitForOpenRows("a failed sign-in replaces both quota rows in place") {
-    labels().contains("Test Codex sign-in required.") && !labels().contains("36% left") && labels().filter { $0 == "Weekly (7d)" }.count == 1
+    labels().contains("Test Codex sign-in required.") && !labels().contains("36% left") && labels().filter { $0 == "Weekly" }.count == 1
 }
 check(popover.contentSize.height < twoWindowHeight, "the open popover fits the new provider shape")
 check(labels().contains("76% left"), "an error does not drop the other provider's last reading")
@@ -192,7 +194,7 @@ claude.reply(usage(12, reset: originalReset))
 waitForOpenRows("recovery replaces both errors with the new usage windows") {
     reload.isEnabled && labels().contains("59% left") && labels().contains("88% left")
 }
-check(!labels().contains("Weekly (7d)"), "a removed window does not reappear after recovery")
+check(!labels().contains("Weekly"), "a removed window does not reappear after recovery")
 let outside = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
                        styleMask: .borderless, backing: .buffered, defer: false)
 func sendClick(to window: NSWindow, at point: NSPoint = NSPoint(x: 5, y: 5)) {

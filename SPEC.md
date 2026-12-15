@@ -14,8 +14,8 @@ five-hour session allowance. Click it to see:
 - **Claude** — session (5-hour) and weekly (7-day) windows, plus a weekly Opus cap when reported.
 - **ChatGPT** — quota usage from the local Codex sign-in. The reported duration identifies each window.
 
-Each quota has one remaining-quota bar, % left, and a reset line with both the local date and time
-and the remaining time in parentheses. For example, `Resets today at 8:00 PM (in 4h 30m)`.
+Session and Weekly cards show the percentage left. Session resets use only a countdown
+such as `Resets in 4h 30m`. Weekly resets retain the local date, time and countdown.
 
 ## 2. Why it exists
 
@@ -109,8 +109,12 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D30 | Disable login Keychain interaction during each automatic read and show blocked access in the menu | Rely on LAContext alone | The file-based Keychain still prompted with LAContext alone. Limit interactive access to explicit user actions. |
 | D31 | The carton toggles on left press. Outside monitors ignore its screen frame. | Let both the monitor and button dismiss the menu | One press could close and reopen it. Test both deliveries together, including the release and a subsequent click. |
 | D32 | Show remaining quota beside a solid bar with striped usage and a time-left marker | Put the reset label over the marker or compare used quota with time left | Both quantities count down in the same direction. The reset stays visible below the track. Supersedes D16’s percentage direction and D23’s quota type size. |
+| D33 | Use Session, Weekly and Weekly Opus headings and countdown-only session resets | Repeat familiar durations and session clock times | Keep familiar rows compact. Actual duration still determines the window, marker and carton. Unknown periods keep their own labels. |
 
 ## 6. Current State
+
+Both providers use compact headings in the menu and tooltip. Session reset times
+stay relative across midnight. Expired or missing readings remain explicit.
 
 Provider headings use bundled vector marks. Claude keeps the coral starburst and
 ChatGPT follows the system label color. The logo change leaves signing and Keychain
@@ -176,7 +180,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 
 ## 8. Testing
 
-`swift run JuiceTests` — 451 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 456 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction

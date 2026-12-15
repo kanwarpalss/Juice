@@ -2,7 +2,7 @@ import Foundation
 
 /// One rolling quota window (Claude session, Claude weekly, ChatGPT weekly).
 public struct Window: Equatable {
-    /// Human label, e.g. "Session (5h)".
+    /// Human label, e.g. "Session".
     public let label: String
     /// Percent of the quota consumed, 0...100+ (can exceed 100 if the API says so).
     public let usedPercent: Double
@@ -50,7 +50,7 @@ public struct ProviderSnapshot: Equatable {
         guard case let .ok(_, windows, rateLimited) = state else { return nil }
         guard name == "Claude", rateLimited else { return windows }
         return windows.map { window in
-            guard window.duration == 18_000 || window.label == "Session (5h)" else { return window }
+            guard window.duration == 18_000 || window.label == "Session" else { return window }
             return Window(label: window.label, usedPercent: 100, resetsAt: window.resetsAt,
                           duration: window.duration)
         }

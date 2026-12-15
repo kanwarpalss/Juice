@@ -65,11 +65,11 @@ T.group("anthropic-windows") {
         "anthropic-ratelimit-unified-7d-reset": "1787883229",
     ])
     T.eq(windows.count, 2, "both windows parsed")
-    T.eq(windows.first?.label, "Session (5h)", "session labelled")
+    T.eq(windows.first?.label, "Session", "session labelled")
     T.eq(windows.first?.usedPercent, 38, "session usage")
     T.eq(windows.first?.remainingPercent, 62, "session remaining")
     T.eq(windows.first?.duration, 18_000, "session has a five-hour period")
-    T.eq(windows.last?.label, "Weekly (7d)", "weekly labelled")
+    T.eq(windows.last?.label, "Weekly", "weekly labelled")
     T.eq(windows.last?.duration, 604_800, "weekly has a seven-day period")
     T.notNil(windows.first?.resetsAt, "session reset parsed")
 
@@ -81,7 +81,7 @@ T.group("anthropic-windows") {
     T.eq(Parsing.anthropicWindows(headers: ["content-type": "application/json"]).count, 0,
          "irrelevant headers -> no windows")
     T.eq(Parsing.anthropicWindows(headers: ["anthropic-ratelimit-unified-7d-opus-utilization": "12"])
-        .map(\.label), ["Weekly Opus (7d)"], "Opus weekly cap shown when present")
+        .map(\.label), ["Weekly Opus"], "Opus weekly cap shown when present")
 
     let nearlyFull = Parsing.anthropicWindows(headers: [
         "anthropic-ratelimit-unified-5h-utilization": "0.995",
@@ -119,7 +119,7 @@ T.group("chatgpt-usage") {
     let usage = Parsing.openAIUsage(json: chatGPTPayload())
     T.eq(usage?.planLabel, "Plus", "plan label")
     T.eq(usage?.windows.count, 1, "null secondary_window must not create a phantom row")
-    T.eq(usage?.windows.first?.label, "Weekly (7d)", "weekly window labelled by real duration")
+    T.eq(usage?.windows.first?.label, "Weekly", "weekly window labelled by real duration")
     T.eq(usage?.windows.first?.usedPercent, 5, "usage percent")
     T.eq(usage?.windows.first?.remainingPercent, 95, "remaining percent")
     T.eq(usage?.windows.first?.duration, 604_800, "reported weekly period retained")
@@ -162,9 +162,9 @@ T.group("chatgpt-window-labels") {
     // API slot names are not quota meanings. Check the whole label, including units,
     // then follow it through the same menu and tooltip renderers the app uses.
     for (first, second, expected) in [
-        (18_000, 604_800, ["Session (5h)", "Weekly (7d)"]),
-        (604_800, 18_000, ["Weekly (7d)", "Session (5h)"]),
-        (18_000, 18_000, ["Session (5h)", "Session (5h)"]),
+        (18_000, 604_800, ["Session", "Weekly"]),
+        (604_800, 18_000, ["Weekly", "Session"]),
+        (18_000, 18_000, ["Session", "Session"]),
     ] {
         let usage = Parsing.openAIUsage(json: chatGPTPayload([
             "primary_window": ["used_percent": 12, "limit_window_seconds": first],
@@ -187,7 +187,7 @@ T.group("chatgpt-window-labels") {
         let usage = Parsing.openAIUsage(json: chatGPTPayload([
             key: ["used_percent": 8, "limit_window_seconds": "18000"],
         ]))
-        T.eq(usage?.windows.map(\.label), ["Session (5h)"], "either slot alone can report a session")
+        T.eq(usage?.windows.map(\.label), ["Session"], "either slot alone can report a session")
     }
 
     let invalid: [Any] = [NSNull(), "", "garbage", 0, -1, true, [18_000],
@@ -354,14 +354,14 @@ T.group("severity") {
     T.eq(Severity.forUsed(140), .critical, "over limit is critical")
 
     let snapshot = ProviderSnapshot(name: "Claude", state: .ok(planLabel: nil, windows: [
-        Window(label: "Session (5h)", usedPercent: 38, resetsAt: nil),
-        Window(label: "Weekly (7d)", usedPercent: 71, resetsAt: nil),
+        Window(label: "Session", usedPercent: 38, resetsAt: nil),
+        Window(label: "Weekly", usedPercent: 71, resetsAt: nil),
     ], rateLimited: false), fetchedAt: Date())
     T.eq(snapshot.worstUsedPercent, 71, "menu bar shows the most urgent window")
 
     let limitedClaude = ProviderSnapshot(name: "Claude", state: .ok(planLabel: nil, windows: [
-        Window(label: "Session (5h)", usedPercent: 1, resetsAt: nil),
-        Window(label: "Weekly (7d)", usedPercent: 40, resetsAt: nil),
+        Window(label: "Session", usedPercent: 1, resetsAt: nil),
+        Window(label: "Weekly", usedPercent: 40, resetsAt: nil),
     ], rateLimited: true), fetchedAt: Date())
     T.eq(limitedClaude.displayedWindows?.first?.usedPercent, 100,
          "a Claude 429 overrides a contradictory session header")
@@ -373,13 +373,23 @@ T.group("severity") {
             "limit state renders an empty session")
 
     let now = Date(timeIntervalSince1970: 1_700_000_000)
-    let datedWindow = Window(label: "Session (5h)", usedPercent: 7, resetsAt: now.addingTimeInterval(960),
+    let datedWindow = Window(label: "Session", usedPercent: 7, resetsAt: now.addingTimeInterval(960),
                              duration: 18_000)
     let datedRow = MenuText.row(for: datedWindow, now: now)
-    T.check(datedRow.primary.contains("Session (5h)") && datedRow.primary.hasSuffix("93% left · 5% of the window remaining"),
+    T.check(datedRow.primary.contains("Session") && datedRow.primary.hasSuffix("93% left · 5% of the window remaining"),
             "the formatted countdown preserves the quota label and value")
-    T.check(datedRow.secondary?.contains("Resets") == true && datedRow.secondary?.hasSuffix("(in 16m)") == true,
-            "the rendered reset line keeps the reset time and the remaining time together")
+    T.eq(datedRow.secondary, "        Resets in 16m", "session shows only the countdown")
+    func resetLine(_ seconds: Double?, duration: Double = 18_000) -> String? {
+        let window = Window(label: Format.windowLabel(duration: duration), usedPercent: 7,
+                            resetsAt: seconds.map { now.addingTimeInterval($0) }, duration: duration)
+        return MenuText.row(for: window, now: now).secondary?.trimmingCharacters(in: .whitespaces)
+    }
+    T.eq(resetLine(5_400), "Resets in 1h 30m", "session can cross midnight")
+    T.eq(resetLine(20), "Resets in under a minute", "short session countdown")
+    T.eq(resetLine(0), "Reset due (awaiting update)", "no fabricated countdown at reset")
+    T.eq(resetLine(nil), "Reset time not reported", "missing session reset remains explicit")
+    T.eq(resetLine(5_400, duration: 604_800), Format.resetPhrase(now.addingTimeInterval(5_400), now: now),
+         "weekly retains its calendar time even near the reset")
 
     T.isNil(ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil).worstUsedPercent,
             "disconnected provider contributes no number")
@@ -395,18 +405,18 @@ T.group("severity") {
 // ---------------------------------------------------------------------------
 T.group("tooltip") {
     let claude = ProviderSnapshot(name: "Claude", state: .ok(planLabel: nil, windows: [
-        Window(label: "Session (5h)", usedPercent: 38, resetsAt: nil),
-        Window(label: "Weekly (7d)", usedPercent: 21, resetsAt: nil),
+        Window(label: "Session", usedPercent: 38, resetsAt: nil),
+        Window(label: "Weekly", usedPercent: 21, resetsAt: nil),
     ], rateLimited: false), fetchedAt: Date())
     let chatgpt = ProviderSnapshot(name: "ChatGPT", state: .ok(planLabel: "Plus", windows: [
-        Window(label: "Weekly (7d)", usedPercent: 7, resetsAt: nil),
+        Window(label: "Weekly", usedPercent: 7, resetsAt: nil),
     ], rateLimited: false), fetchedAt: Date())
 
     let tip = MenuText.tooltip([claude, chatgpt])
     T.eq(tip.split(separator: "\n").count, 3, "all three windows appear in the tooltip")
-    T.check(tip.contains("Claude Session (5h): 62% left"), "claude session line")
-    T.check(tip.contains("Claude Weekly (7d): 79% left"), "claude weekly line")
-    T.check(tip.contains("ChatGPT Weekly (7d): 93% left"), "chatgpt weekly line")
+    T.check(tip.contains("Claude Session: 62% left"), "claude session line")
+    T.check(tip.contains("Claude Weekly: 79% left"), "claude weekly line")
+    T.check(tip.contains("ChatGPT Weekly: 93% left"), "chatgpt weekly line")
     T.eq(MenuText.section(for: chatgpt).header, "ChatGPT", "the menu identifies the quota source")
 
     let disconnected = ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil)
@@ -422,7 +432,7 @@ T.group("session-juice") {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let reset = now.addingTimeInterval(3600)
     func w(_ used: Double, duration: TimeInterval? = 18_000, resetAt: Date? = nil) -> Window {
-        Window(label: "Session (5h)", usedPercent: used, resetsAt: resetAt ?? reset, duration: duration)
+        Window(label: "Session", usedPercent: used, resetsAt: resetAt ?? reset, duration: duration)
     }
     func s(_ name: String, _ windows: [Window], at: Date? = nil, limited: Bool = false) -> ProviderSnapshot {
         ProviderSnapshot(name: name, state: .ok(planLabel: nil, windows: windows, rateLimited: limited), fetchedAt: at ?? now)
@@ -457,7 +467,7 @@ T.group("session-juice") {
     for date in [now, now.addingTimeInterval(-1), Date(timeIntervalSince1970: .nan)] {
         T.isNil(value([s("Claude", [w(0, resetAt: date)])]), "invalid or expired reset becomes unknown")
     }
-    let noReset = Window(label: "Session (5h)", usedPercent: 40, resetsAt: nil, duration: 18_000)
+    let noReset = Window(label: "Session", usedPercent: 40, resetsAt: nil, duration: 18_000)
     T.eq(value([s("Claude", [noReset])]), 60, "fresh measured allowance survives missing reset")
     T.eq(value([s("Claude", [noReset], at: now.addingTimeInterval(-600))]), 60, "freshness boundary is inclusive")
     T.isNil(value([s("Claude", [noReset], at: now.addingTimeInterval(-601))]), "stale allowance is unknown")
@@ -479,7 +489,7 @@ T.group("session-juice") {
     T.check(both.tooltip.contains("50% average remaining"), "tooltip names the average")
     T.check(both.tooltip.contains("ChatGPT: 20% remaining") && both.tooltip.contains("Claude: 80% remaining"), "tooltip explains each contribution")
     let partial = SessionJuice.summarize([codex], now: now)
-    T.check(partial.tooltip.contains("one provider") && partial.tooltip.contains("Claude: 5h session unavailable"), "partial data names missing provider")
+    T.check(partial.tooltip.contains("one provider") && partial.tooltip.contains("Claude: session unavailable"), "partial data names missing provider")
     let unknown = SessionJuice.summarize([], now: now)
     T.check(unknown.tooltip.contains("unavailable") && !unknown.tooltip.contains("0%"), "unknown never masquerades as zero")
 }
