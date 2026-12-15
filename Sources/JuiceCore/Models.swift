@@ -63,14 +63,6 @@ public struct ProviderSnapshot: Equatable {
     }
 }
 
-/// Keeps AppKit's menu geometry stable while a person is reading it. This lives in Core
-/// so the behaviour is explicit and testable without needing a running macOS menu bar.
-public enum MenuUpdatePolicy {
-    public static func shouldRebuildAfterRefresh(menuIsOpen: Bool) -> Bool {
-        !menuIsOpen
-    }
-}
-
 /// Colour band for a usage percentage. Thresholds mirror AIQuotaBar's 80/95 convention.
 public enum Severity: Equatable {
     case calm      // < 80%

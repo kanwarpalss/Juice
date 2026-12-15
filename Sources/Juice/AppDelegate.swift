@@ -2,28 +2,29 @@ import AppKit
 import ServiceManagement
 import JuiceCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
-    private var statusItem: NSStatusItem!
-    private let menu = NSMenu()
+    private(set) var statusItem: NSStatusItem!
+    let popover = NSPopover()
+    private let panel = NSView()
+    private var providerViews: [String: ProviderSectionView] = [:]
     private var refreshTimer: Timer?
     private var countdownTimer: Timer?
     private var iconTimer: Timer?
     private var connectWindow: ConnectWindowController?
 
-    private let providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]
+    private let providers: [UsageProvider]
     private var snapshots: [String: ProviderSnapshot] = [:]
     private var isRefreshing = false
-    private var isMenuOpen = false
-    private var menuNeedsRebuild = false
     private weak var menuHeader: MenuHeaderView?
     private weak var launchAtLoginRow: MenuActionRowView?
 
     /// Background poll interval. Each Claude poll costs ~1 Haiku token, so we stay gentle.
     private let pollInterval: TimeInterval = 300
-    /// Reopening the menu within this window reuses cached data instead of re-fetching,
-    /// so the dropdown doesn't visibly resize on every single open.
-    private let staleAfter: TimeInterval = 20
+    init(providers: [UsageProvider] = [OpenAIProvider(), AnthropicProvider()]) {
+        self.providers = providers
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenuForTextEditing()
@@ -32,14 +33,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = CartonIcon.image()
         statusItem.button?.imagePosition = .imageOnly // no reserved space for a title we never set
         statusItem.button?.toolTip = "Juice — AI usage at a glance"
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePopover(_:))
 
         for provider in providers {
             snapshots[provider.name] = ProviderSnapshot(name: provider.name, state: .idle, fetchedAt: nil)
         }
 
-        menu.delegate = self
-        statusItem.menu = menu
-        rebuildMenu()
+        configurePopover()
 
         updateStatusTitle()
         iconTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -47,8 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         performRefresh()
         refreshTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-            // A background tick shouldn't resize the dropdown while it's open on screen;
-            // the numbers will simply be current the next time it's opened.
             self?.performRefresh()
         }
     }
@@ -78,82 +77,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        isMenuOpen = true
-        updateResetLabels()
-        countdownTimer?.invalidate()
-        let timer = Timer(timeInterval: 15, repeats: true) { [weak self] _ in self?.updateResetLabels() }
-        RunLoop.main.add(timer, forMode: .eventTracking)
-        countdownTimer = timer
-        // The menu already reflects the most recent closed-state refresh. Rebuilding here
-        // can visibly change its height while macOS is opening it, so never do that.
-        if isAnyProviderStale() {
-            performRefresh()
+    @objc private func togglePopover(_ sender: NSStatusBarButton) {
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         }
     }
 
-    func menuDidClose(_ menu: NSMenu) {
-        isMenuOpen = false
+    func popoverWillShow(_ notification: Notification) {
+        updateResetLabels()
+        countdownTimer?.invalidate()
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            self?.updateResetLabels()
+        }
+        performRefresh()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
         countdownTimer?.invalidate()
         countdownTimer = nil
-        if menuNeedsRebuild {
-            rebuildMenu()
-            menuNeedsRebuild = false
-        }
     }
 
     private func updateResetLabels() {
         let now = Date()
-        for item in menu.items {
-            (item.view as? ProviderSectionView)?.updateResetLabels(now: now)
+        for view in providerViews.values {
+            view.updateResetLabels(now: now)
         }
-        updateStatusTitle() // Keep expiry truthful while the menu is being tracked, too.
-    }
-
-    private func isAnyProviderStale() -> Bool {
-        providers.contains { provider in
-            guard let fetchedAt = snapshots[provider.name]?.fetchedAt else { return true }
-            return Date().timeIntervalSince(fetchedAt) > staleAfter
-        }
+        updateStatusTitle()
     }
 
     // MARK: - Polling
 
-    @objc private func refreshNow() {
-        performRefresh()
-    }
-
-    @discardableResult
-    private func performRefresh() -> Bool {
-        guard !isRefreshing else { return false }
+    private func performRefresh() {
+        guard !isRefreshing else { return }
         isRefreshing = true
         menuHeader?.setRefreshing(true)
 
         let group = DispatchGroup()
         for provider in providers {
+            let name = provider.name
             group.enter()
             provider.fetch { [weak self] state in
+                let snapshot = ProviderSnapshot(name: name, state: state, fetchedAt: Date())
                 DispatchQueue.main.async {
-                    self?.snapshots[provider.name] = ProviderSnapshot(
-                        name: provider.name, state: state, fetchedAt: Date())
-                    group.leave()
+                    defer { group.leave() }
+                    guard let self else { return }
+                    self.snapshots[name] = snapshot
+                    self.updateProviderView(snapshot)
+                    self.layoutPanel()
+                    self.updateStatusTitle()
                 }
             }
         }
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
             self.isRefreshing = false
-            self.updateStatusTitle()
             self.menuHeader?.setRefreshing(false)
-            // Never change a menu's frames while it is on screen. Fresh data is staged and
-            // painted immediately after close, ready for the next opening.
-            if MenuUpdatePolicy.shouldRebuildAfterRefresh(menuIsOpen: self.isMenuOpen) {
-                self.rebuildMenu()
-            } else {
-                self.menuNeedsRebuild = true
-            }
         }
-        return true
     }
 
     /// The carton and tooltip share the exact same five-hour summary.
@@ -168,32 +149,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Menu
 
-    private func rebuildMenu() {
-        menu.removeAllItems()
-        let now = Date()
+    private func configurePopover() {
+        let controller = NSViewController()
+        controller.view = panel
+        popover.contentViewController = controller
+        popover.behavior = .transient
+        popover.animates = false
+        popover.delegate = self
 
         let header = MenuHeaderView(remainingPercent: SessionJuice.summarize(Array(snapshots.values)).remainingPercent) { [weak self] in
-            self?.refreshNow()
+            self?.performRefresh()
         }
-        header.setRefreshing(isRefreshing)
         menuHeader = header
-        menu.addItem(item(for: header))
-        menu.addItem(.separator())
+        panel.addSubview(header)
+        addSeparator()
 
         for provider in providers {
             let snapshot = snapshots[provider.name] ?? ProviderSnapshot(name: provider.name, state: .idle, fetchedAt: nil)
-            let sectionItem = NSMenuItem()
-            let reconnect = reconnectAction(for: snapshot)
-            let viewUsage: (() -> Void)? = snapshot.name == "Claude" ? { [weak self] in
-                self?.menu.cancelTracking()
-                NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!)
-            } : nil
-            sectionItem.view = ProviderSectionView(snapshot: snapshot, now: now,
-                                                   reconnectTitle: reconnect?.title,
-                                                   onReconnect: reconnect?.action,
-                                                   onViewUsage: viewUsage)
-            menu.addItem(sectionItem)
-            menu.addItem(.separator())
+            updateProviderView(snapshot)
+            addSeparator()
         }
 
         let loginRow = MenuActionRowView(title: "Launch at Login",
@@ -201,18 +175,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.toggleLaunchAtLogin()
         }
         launchAtLoginRow = loginRow
-        menu.addItem(item(for: loginRow))
+        panel.addSubview(loginRow)
 
         let quitRow = MenuActionRowView(title: "Quit Juice") {
             NSApp.terminate(nil)
         }
-        menu.addItem(item(for: quitRow))
+        panel.addSubview(quitRow)
+        layoutPanel()
     }
 
-    private func item(for view: NSView) -> NSMenuItem {
-        let item = NSMenuItem()
-        item.view = view
-        return item
+    private func updateProviderView(_ snapshot: ProviderSnapshot) {
+        let reconnect = reconnectAction(for: snapshot)
+        let viewUsage: (() -> Void)? = snapshot.name == "Claude" ? { [weak self] in
+            self?.popover.performClose(nil)
+            NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!)
+        } : nil
+        let view = ProviderSectionView(snapshot: snapshot, now: Date(), reconnectTitle: reconnect?.title,
+                                       onReconnect: reconnect?.action, onViewUsage: viewUsage)
+        if let previous = providerViews.updateValue(view, forKey: snapshot.name) {
+            panel.replaceSubview(previous, with: view)
+        } else {
+            panel.addSubview(view)
+        }
+    }
+
+    private func addSeparator() {
+        let inset = ProviderSectionView.horizontalInset
+        let separator = NSBox(frame: NSRect(x: inset, y: 0, width: ProviderSectionView.width - 2 * inset, height: 1))
+        separator.boxType = .separator
+        panel.addSubview(separator)
+    }
+
+    private func layoutPanel() {
+        let padding: CGFloat = 5
+        let height = panel.subviews.reduce(2 * padding) { $0 + $1.frame.height }
+        var top = height - padding
+        for view in panel.subviews {
+            top -= view.frame.height
+            view.frame.origin.y = top
+        }
+        popover.contentSize = NSSize(width: ProviderSectionView.width, height: height)
     }
 
     private func reconnectAction(for snapshot: ProviderSnapshot) -> (title: String, action: () -> Void)? {
@@ -230,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Actions
 
     @objc private func showConnect() {
+        popover.performClose(nil)
         if connectWindow == nil {
             connectWindow = ConnectWindowController { [weak self] in
                 self?.performRefresh()
@@ -241,6 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func reconnectChatGPT() {
+        popover.performClose(nil)
         if let chatGPT = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.chat") {
             let configuration = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: chatGPT, configuration: configuration) { _, error in

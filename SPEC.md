@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-15
 
 ---
 
@@ -43,8 +43,9 @@ Sources/
   JuiceTests/    Test suite as a plain executable (see Decision D4)
 ```
 
-**Data flow:** timer (5 min) *or* menu-open → both providers fetch in parallel →
-`ProviderSnapshot` per provider → `MenuText` renders → menu + menu-bar title update.
+**Data flow:** timer (5 min), popover-open or Reload → both providers fetch in parallel.
+Each reply updates its provider rows and the carton together. Triggers during a pending
+refresh use the same batch.
 
 ## 4. Data sources
 
@@ -102,8 +103,13 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D24 | Rename the product, repository, executables, targets and checkout folders to Juice; retain the hidden bundle ID and Keychain service | Replacing identifiers or moving credentials as part of the visual rename | Existing connections and app identity must survive. The legacy identifiers are compatibility keys, not user-facing branding. |
 | D25 | Carton fill is the equal average percentage remaining across available five-hour provider sessions | Summing percentages, including weekly limits or treating missing data as empty | Separate provider allowances are not transferable. The tooltip names each contribution and unavailable provider. Stale data over ten minutes and expired resets are unavailable. Supersedes D8's static paw. |
 | D26 | Draw an 18pt black-and-clear template carton for the menu bar and a colourful ICNS mascot for Finder | A detailed colour bitmap in the menu bar | AppKit can tint template artwork for light, dark and selected states. An unknown mark distinguishes missing data from an exhausted allowance. The same vector drawing remains sharp at 1x and 2x. Supersedes D5's paw artwork. |
+| D27 | Use a transient status popover and fetch on every open and on Reload | Throttle opens and stage replies until a native menu closes | The popover can display a changed quota or a connection error as soon as the provider replies. Its height follows the current rows, including changes in window count. Concurrent triggers share one request batch. Supersedes D12 and D15's refresh behavior. |
 
 ## 6. Current State
+
+**2026-12-15:** Opening Juice or clicking Reload requests fresh limits. Each result
+updates the open popover, provider check time, and carton without a close and reopen.
+The native refresh check exercises the actual AppKit controls with test providers.
 
 **2026-12-13:** Both Claude and Codex are connected on the MacBook Pro. Their session
 and weekly readings and displayed reset times matched independent official provider
@@ -134,23 +140,27 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | K2 | Ad-hoc code signature changes on every rebuild, so macOS may re-prompt for Keychain access after `./build.sh install`. Harmless; click Allow. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
-| K5 | Native menu views have been rendered offscreen in light and dark appearances. Menu-bar interaction and the Connect window's paste behavior still need a direct UI check. | Low |
+| K5 | Native checks exercise the menu-bar and reload controls. The Connect window's paste behavior still needs a direct UI check. | Low |
 
 ## 8. Testing
 
-`swift run JuiceTests` — 445 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 443 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
 Claude value, near-full display rounding, conflicting duplicate header casing, exhausted
 session display, swapped Codex slots, unknown or malformed durations, complete quota and
-reset lines, local midnight, daylight saving time, expired and missing reset times, and
-the open-menu no-rebuild rule. Session-summary checks add mixed providers, duplicate
+reset lines, local midnight, daylight saving time, and expired or missing reset times.
+Session-summary checks add mixed providers, duplicate
 windows/snapshots, newest-error precedence, non-finite values, stale/expired readings,
 missing resets, exact five-hour duration selection, and truthful partial-data tooltips.
 
 The suite begins with a **deliberate failing check** and aborts with exit code 2 if the
 harness doesn't catch it — no green that lies. (TEST-12)
+
+`bash Tests/refresh.sh` runs the native check in a signed-in macOS desktop session
+with test providers. It exercises opening, reopening during an active request, Reload,
+partial replies, errors, and a change in the number of rows while the popover stays open.
 
 One-time native typography checks on 2026-12-11 rendered the actual menu views with
 live provider data in light and dark appearances. They checked the shared font family,
@@ -165,15 +175,12 @@ Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
 `/Applications/Juice.app/Contents/MacOS/Juice --dump` prints the same usage rows plus
 the carton summary. Codex uses the local sign-in; Claude uses its local Keychain entry.
 
-Implementation commit: `b553519`. Both Macs run that application code; the final
-SPEC-only commit records the completed installation. GitHub, executable, package
-targets, app bundles, checkout folders and canonical AI HQ project metadata use Juice.
+If changing refresh again, run the native check. Inspect the rows before dismissal, as
+`--dump` checks provider data without exercising the visible popover. The rename to Juice
+is recorded in `b553519`.
 
 Latest provider check: both providers on the MacBook matched official usage readouts;
 the exact average and production carton raster agreed. No account values are stored here.
-
-Direct desktop inspection previously timed out; K5's manual interaction check remains
-open. Native offscreen views and installed process/diagnostic checks supplement it.
 
 ## 10. Deployment
 

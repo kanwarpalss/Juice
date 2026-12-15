@@ -44,20 +44,22 @@ your macOS Keychain and is sent only to `api.anthropic.com`.
 
 | Want | Do |
 |---|---|
-| Fresh numbers | Click the reload icon in the Juice header |
+| Fresh numbers | Open Juice or click the reload icon in the header |
 | Start automatically | Click the carton → Launch at Login |
 | Read the same usage in Terminal | `/Applications/Juice.app/Contents/MacOS/Juice --dump` |
 | Remove the Claude token | Reconnect Claude… → Remove Token |
 
 Usage is consistently shown as **% used** inside the menu. The carton shows **remaining**.
 Green is under 80% used, orange is 80–94%, and red is 95% or more.
-Providers are polled every five minutes and when a stale menu opens. The countdown
-updates without resizing the open menu.
+Juice checks both providers every five minutes, on opening, and on demand. Each provider's
+rows and the carton update as soon as its reply arrives, including while Juice is open.
+Opening during a check uses the request already underway.
 
 ## Development
 
 ```bash
 swift run JuiceTests
+bash Tests/refresh.sh      # native UI check in a signed-in macOS desktop session
 ./build.sh
 ```
 

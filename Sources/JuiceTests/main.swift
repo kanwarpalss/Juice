@@ -371,11 +371,6 @@ T.group("severity") {
     T.check(datedRow.secondary?.contains("Resets") == true && datedRow.secondary?.hasSuffix("(in 16m)") == true,
             "the rendered reset line keeps the reset time and the remaining time together")
 
-    T.check(!MenuUpdatePolicy.shouldRebuildAfterRefresh(menuIsOpen: true),
-            "a refresh never resizes an open menu")
-    T.check(MenuUpdatePolicy.shouldRebuildAfterRefresh(menuIsOpen: false),
-            "fresh data is painted once the menu closes")
-
     T.isNil(ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil).worstUsedPercent,
             "disconnected provider contributes no number")
     T.isNil(ProviderSnapshot(name: "Claude", state: .failed("x"), fetchedAt: nil).worstUsedPercent,
