@@ -24,7 +24,13 @@ final class AnthropicProvider: UsageProvider {
     init(session: URLSession = .shared) { self.session = session }
 
     func fetch(completion: @escaping (ProviderState) -> Void) {
-        guard let token = Keychain.read(account: Keychain.anthropicAccount) else {
+        let token: String
+        switch Keychain.read(account: Keychain.anthropicAccount) {
+        case .token(let saved): token = saved
+        case .blocked:
+            completion(.notConnected("Keychain access unavailable. Unlock your Mac or reconnect Claude."))
+            return
+        case .missing:
             completion(.notConnected("Not connected."))
             return
         }

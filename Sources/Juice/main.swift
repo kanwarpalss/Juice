@@ -1,5 +1,53 @@
 import AppKit
 import JuiceCore
+import ServiceManagement
+
+let options = Array(CommandLine.arguments.dropFirst())
+if options == ["--enable-login"] || options == ["--login-status"] {
+    let login = SMAppService.mainApp
+    if options == ["--enable-login"], login.status == .notRegistered {
+        do { try login.register() }
+        catch {
+            print("Could not register Juice at login: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+    switch login.status {
+    case .enabled: print("Launch at Login enabled")
+    case .requiresApproval: print("Allow Juice in System Settings → General → Login Items.")
+    case .notRegistered: print("Launch at Login off")
+    default: print("Launch at Login unavailable")
+    }
+    exit(login.status == .enabled ? 0 : 1)
+}
+
+if options == ["--authorize-claude"] {
+    guard case .token = Keychain.read(account: Keychain.anthropicAccount, interactive: true) else {
+        print("Juice could not access the saved Claude sign-in.")
+        exit(1)
+    }
+    print("Claude sign-in accessible for this request.")
+    exit(0)
+}
+
+// Receive only from a pipe. Never overwrite an existing sign-in or echo input.
+if options == ["--import-claude"] {
+    guard isatty(STDIN_FILENO) == 0,
+          let bytes = try? FileHandle.standardInput.readToEnd(),
+          let raw = String(data: bytes, encoding: .utf8) else {
+        print("Missing Claude sign-in on standard input.")
+        exit(1)
+    }
+    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard value.hasPrefix("sk-ant-oat"), value.count > 20,
+          value.utf8.allSatisfy({ (33...126).contains($0) }),
+          Keychain.write(account: Keychain.anthropicAccount, value: value, addOnly: true) else {
+        print("Claude import refused. Check the input or existing Keychain entry.")
+        exit(1)
+    }
+    print("Claude sign-in added to Juice.")
+    exit(0)
+}
 
 // `Juice --dump` prints exactly what the menu would show, then exits.
 // Useful for checking things without hunting for the carton in the menu bar,

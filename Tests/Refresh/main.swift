@@ -1,5 +1,7 @@
 import AppKit
 import JuiceCore
+import LocalAuthentication
+import Security
 
 // Test providers return controlled snapshots. No account or network access is needed.
 final class TestProvider: UsageProvider {
@@ -52,6 +54,21 @@ func usage(_ percent: Double, reset: Date, weekly: Bool = false) -> ProviderStat
 
 func descendants(_ view: NSView) -> [NSView] {
     view.subviews + view.subviews.flatMap(descendants)
+}
+
+for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecItemNotFound, errSecSuccess] {
+    var attempts = 0
+    let result = Keychain.read(account: "test-only") { query, _ in
+        attempts += 1
+        var allowed: DarwinBoolean = true
+        check(SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess && !allowed.boolValue,
+              "login Keychain interaction is disabled during automatic reads")
+        let context = (query as NSDictionary)[kSecUseAuthenticationContext] as? LAContext
+        check(context?.interactionNotAllowed == true, "automatic access must never present a dialog")
+        return status
+    }
+    check(attempts == 1, "no interactive fallback or retry")
+    check(result == (status == errSecItemNotFound ? .missing : .blocked), "denied or unreadable is distinct from absent")
 }
 
 let codex = TestProvider("ChatGPT")
