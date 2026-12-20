@@ -11,80 +11,68 @@ func menuProviders() -> [UsageProvider] { [AnthropicProvider(), OpenAIProvider()
 
 // MARK: - Claude
 
-/// Reads Claude's 5-hour and 7-day windows off the rate-limit headers of a
-/// 1-token ping to /v1/messages. Approach borrowed from rjwalters/claude-monitor (MIT).
-///
-/// Why a ping and not a usage endpoint: /api/oauth/usage rate-limits so hard it
-/// can't be polled (anthropics/claude-code#31637). The headers come back on every
-/// response — including 429s — which makes them the reliable source.
+/// JuiceClaude owns the Keychain read and the one-token usage request.
 final class AnthropicProvider: UsageProvider {
     let name = "Claude"
-    private let session: URLSession
+    static let blockedMessage = "Unlock your Mac or allow JuiceClaude to read the saved sign-in."
 
-    init(session: URLSession = .shared) { self.session = session }
+    private static func run(_ action: String) -> (Int32, Data) {
+        let bundle = Bundle.main.bundleURL
+        let app = bundle.pathExtension == "app" ? bundle : URL(fileURLWithPath: "/Applications/Juice.app")
+        let process = Process()
+        process.executableURL = app.appendingPathComponent("Contents/Helpers/JuiceClaude")
+        process.arguments = [action]
+        process.standardInput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
+        do { try process.run() } catch { return (-1, Data()) }
+        if finished.wait(timeout: action == "authorize" ? .distantFuture : .now() + 25) == .timedOut {
+            if process.isRunning { process.terminate() }
+            return (12, Data())
+        }
+        guard process.terminationReason == .exit else { return (-1, Data()) }
+        // Only six short rate headers and the HTTP status can be emitted.
+        return (process.terminationStatus, pipe.fileHandleForReading.readDataToEndOfFile())
+    }
+
+    static func authorize() -> Bool {
+        run("authorize").0 == 0 && run("check").0 == 0
+    }
 
     func fetch(completion: @escaping (ProviderState) -> Void) {
-        let token: String
-        switch Keychain.read(account: Keychain.anthropicAccount) {
-        case .token(let saved): token = saved
-        case .blocked:
-            completion(.notConnected("Keychain access unavailable. Unlock your Mac or reconnect Claude."))
-            return
-        case .missing:
-            completion(.notConnected("Not connected."))
-            return
+        DispatchQueue.global(qos: .utility).async {
+            let (status, data) = Self.run("usage")
+            completion(Self.decode(status: status, data: data))
         }
+    }
 
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        request.setValue("claude-code/2.1.126", forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // Cheapest legal request that still gets the headers: one Haiku token.
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
-            "model": "claude-haiku-4-5-20251001",
-            "max_tokens": 1,
-            "messages": [["role": "user", "content": "x"]],
-        ])
-
-        session.dataTask(with: request) { data, response, error in
-            if let error {
-                completion(.failed(Self.friendlyNetworkMessage(error)))
-                return
-            }
-            guard let http = response as? HTTPURLResponse else {
-                completion(.failed("No response from api.anthropic.com."))
-                return
-            }
-
-            var headers: [String: String] = [:]
-            for (k, v) in http.allHeaderFields {
-                if let key = k as? String, let value = v as? String { headers[key] = value }
-            }
-            let windows = Parsing.anthropicWindows(headers: headers)
-
-            // A 429 still carries usage headers — that's data, not an error.
-            let rateLimited = http.statusCode == 429
-            if !windows.isEmpty {
-                completion(.ok(planLabel: nil, windows: windows, rateLimited: rateLimited))
-                return
-            }
-
-            // No usable headers: say exactly why rather than showing a blank menu. (DEBUG-01)
-            switch http.statusCode {
-            case 401, 403:
-                completion(.notConnected("Token rejected (HTTP \(http.statusCode)). Re-run `claude setup-token` and reconnect."))
-            case 429:
-                completion(.failed("Rate limited, and no usage headers came back. Try again shortly."))
-            default:
-                let body = data.flatMap { String(data: $0.prefix(200), encoding: .utf8) } ?? ""
-                let detail = body.isEmpty ? "" : " — \(body)"
-                completion(.failed("HTTP \(http.statusCode) from api.anthropic.com\(detail)"))
-            }
-        }.resume()
+    static func decode(status: Int32, data: Data) -> ProviderState {
+        switch status {
+        case 10: return .notConnected("Not connected.")
+        case 11: return .notConnected(blockedMessage)
+        case 12: return .failed("Claude request timed out.")
+        case 13: return .failed("Could not reach api.anthropic.com.")
+        case 0: break
+        default: return .failed("JuiceClaude failed to run. Reinstall Juice.")
+        }
+        guard let headers = try? JSONDecoder().decode([String: String].self, from: data),
+              let code = Int(headers["status"] ?? ""), (100...599).contains(code) else {
+            return .failed("Invalid response from JuiceClaude.")
+        }
+        if code == 401 || code == 403 {
+            return .notConnected("Token rejected (HTTP \(code)). Re-run `claude setup-token` and reconnect.")
+        }
+        guard (200...299).contains(code) || code == 429 else {
+            return .failed("HTTP \(code) from api.anthropic.com.")
+        }
+        let windows = Parsing.anthropicWindows(headers: headers)
+        guard !windows.isEmpty else {
+            return .failed("No Claude usage headers (HTTP \(code)). Try again shortly.")
+        }
+        return .ok(planLabel: nil, windows: windows, rateLimited: code == 429)
     }
 
     static func friendlyNetworkMessage(_ error: Error) -> String {

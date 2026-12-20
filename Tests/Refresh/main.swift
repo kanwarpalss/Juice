@@ -71,6 +71,29 @@ for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecItemNotFound
     check(result == (status == errSecItemNotFound ? .missing : .blocked), "denied or unreadable is distinct from absent")
 }
 
+// Synthetic helper responses. Fail closed even if an error includes usage headers.
+func response(_ status: Int, _ value: String = "0.25") -> ProviderState {
+    let json = #"{"status":"\#(status)","anthropic-ratelimit-unified-5h-utilization":"\#(value)"}"#
+    return AnthropicProvider.decode(status: 0, data: Data(json.utf8))
+}
+for status: Int32 in [10, 11] {
+    guard case .notConnected(let message) = AnthropicProvider.decode(status: status, data: Data())
+    else { fatalError("Missing and blocked must be actionable") }
+    check((message == AnthropicProvider.blockedMessage) == (status == 11), "only blocked offers authorization")
+}
+for status in [401, 403] {
+    guard case .notConnected = response(status) else { fatalError("Rejected sign-in") }
+}
+for result in [response(500), response(200, "bad"), response(429, ""), response(999),
+               AnthropicProvider.decode(status: 0, data: Data("{}".utf8)),
+               AnthropicProvider.decode(status: -1, data: Data())] {
+    guard case .failed = result else { fatalError("Invalid response must fail") }
+}
+for status in [200, 429] {
+    guard case let .ok(_, windows, limited) = response(status) else { fatalError("Missing usage") }
+    check(windows.first?.usedPercent == 25 && limited == (status == 429), "usage under rate limiting")
+}
+
 let baseline = Date()
 let referenceWindow = JuiceCore.Window(label: "Session", usedPercent: 38,
                                        resetsAt: baseline.addingTimeInterval(13_500), duration: 18_000)

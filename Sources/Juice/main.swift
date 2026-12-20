@@ -22,11 +22,11 @@ if options == ["--enable-login"] || options == ["--login-status"] {
 }
 
 if options == ["--authorize-claude"] {
-    guard case .token = Keychain.read(account: Keychain.anthropicAccount, interactive: true) else {
+    guard AnthropicProvider.authorize() else {
         print("Juice could not access the saved Claude sign-in.")
         exit(1)
     }
-    print("Claude sign-in accessible for this request.")
+    print("JuiceClaude can access the saved sign-in without prompting.")
     exit(0)
 }
 

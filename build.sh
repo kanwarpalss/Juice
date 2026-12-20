@@ -38,6 +38,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSHumanReadableCopyright</key><string>MIT. Not affiliated with Anthropic or OpenAI.</string>
 </dict></plist>
 PLIST
+bash Helper/build.sh /Applications/Juice.app "$APP"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 echo "==> Built $APP"
