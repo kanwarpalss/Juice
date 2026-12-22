@@ -108,7 +108,7 @@ check(marker.timeLeft == nil && marker.toolTip == "62% left", "expiry hides mark
 
 let codex = TestProvider("ChatGPT")
 let claude = TestProvider("Claude")
-claude.immediate = .notConnected("Claude is disconnected.")
+claude.immediate = .notConnected(AnthropicProvider.blockedMessage)
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 app.finishLaunching()
@@ -135,6 +135,8 @@ func waitForOpenRows(_ description: String, _ condition: () -> Bool) {
 
 codex.reply(usage(7, reset: originalReset, weekly: true))
 waitFor("startup finishes without opening the popover") { reload.isEnabled && labels().contains("93% left") }
+check(descendants(panel).compactMap { $0 as? NSButton }.contains { $0.title == "Allow Claude…" },
+      "blocked access offers permission without replacing the saved sign-in")
 claude.immediate = nil
 var cartonFrame: NSRect { statusButton.window!.convertToScreen(statusButton.convert(statusButton.bounds, to: nil)) }
 var cartonPoint: NSPoint { NSPoint(x: cartonFrame.midX, y: cartonFrame.midY) }

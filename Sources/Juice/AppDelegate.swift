@@ -268,9 +268,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func reconnectAction(for snapshot: ProviderSnapshot) -> (title: String, action: () -> Void)? {
-        guard case .notConnected = snapshot.state else { return nil }
+        guard case .notConnected(let reason) = snapshot.state else { return nil }
         switch snapshot.name {
         case "Claude":
+            if reason == AnthropicProvider.blockedMessage {
+                return ("Allow Claude…", { [weak self] in self?.authorizeClaude() })
+            }
             return ("Reconnect Claude…", { [weak self] in self?.showConnect() })
         case "ChatGPT":
             return ("Reconnect ChatGPT…", { [weak self] in self?.reconnectChatGPT() })
@@ -280,6 +283,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     // MARK: - Actions
+
+    private var authorizingClaude = false
+
+    private func authorizeClaude() {
+        popover.performClose(nil)
+        guard !authorizingClaude else { return }
+        authorizingClaude = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let allowed = AnthropicProvider.authorize()
+            DispatchQueue.main.async { [weak self] in
+                self?.authorizingClaude = false
+                if allowed {
+                    self?.performRefresh()
+                } else {
+                    let alert = NSAlert()
+                    alert.messageText = "Claude access is still blocked"
+                    alert.informativeText = "Unlock your Mac and choose Always Allow for JuiceClaude to enable automatic checks."
+                    NSApp.activate(ignoringOtherApps: true)
+                    alert.runModal()
+                }
+            }
+        }
+    }
 
     @objc private func showConnect() {
         popover.performClose(nil)

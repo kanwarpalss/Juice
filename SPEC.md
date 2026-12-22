@@ -25,6 +25,7 @@ KP runs both Claude and ChatGPT heavily and wants one glanceable answer to
 ## 3. Architecture
 
 ```
+Helper/          JuiceClaude executable for Claude Keychain reads and usage requests
 Sources/
   JuiceCore/     Pure logic — no AppKit. Parsing, formatting, models, menu text.
     Models.swift      Window, ProviderState, ProviderSnapshot, Severity
@@ -110,6 +111,7 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D31 | The carton toggles on left press. Outside monitors ignore its screen frame. | Let both the monitor and button dismiss the menu | One press could close and reopen it. Test both deliveries together, including the release and a subsequent click. |
 | D32 | Show remaining quota beside a solid bar with striped usage and a time-left marker | Put the reset label over the marker or compare used quota with time left | Both quantities count down in the same direction. The reset stays visible below the track. Supersedes D16’s percentage direction and D23’s quota type size. |
 | D33 | Use Session, Weekly and Weekly Opus headings and countdown-only session resets | Repeat familiar durations and session clock times | Keep familiar rows compact. Actual duration still determines the window, marker and carton. Unknown periods keep their own labels. |
+| D34 | Preserve the signed JuiceClaude executable on ordinary updates | Reauthorize each new app build or duplicate credentials in a file | Each Mac authorizes its own reader. Only status and usage headers return to Juice. |
 
 ## 6. Current State
 
@@ -117,8 +119,8 @@ Both providers use compact headings in the menu and tooltip. Session reset times
 stay relative across midnight. Expired or missing readings remain explicit.
 
 Provider headings use bundled vector marks. Claude keeps the coral starburst and
-ChatGPT follows the system label color. The logo change leaves signing and Keychain
-behavior unchanged. A separate long-lived credential helper was declined for now.
+ChatGPT follows the system label color. JuiceClaude handles automatic reads without prompting.
+Blocked access offers Allow Claude… while missing or rejected credentials offer Reconnect Claude….
 
 **2026-12-16:** Each quota has a separate card. The vertical line tracks the
 fraction of the reported window remaining. Hover shows both values. The countdown
@@ -172,7 +174,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 | # | Issue | Severity |
 |---|---|---|
 | K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. Live session/weekly readings and reset times matched on 2026-12-13. | Medium |
-| K2 | A changed ad-hoc signature may need explicit reauthorization after a rebuild. Automatic checks show access errors without prompting. | Low |
+| K2 | The first helper install or a changed helper can require Always Allow on each Mac. A locked Keychain or revoked token can still interrupt usage. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login now reports enabled on both Macs. | Low |
@@ -208,7 +210,7 @@ before the status field was allowed to wrap. These checks supplement the core su
 
 Use the installed binary's `--login-status` to check registration and `--enable-login`
 to request it. Check Claude from the signed-in desktop session. An SSH session can
-see a locked Keychain. Only use `--authorize-claude` for an explicit interactive
+see a locked Keychain. Choose Allow Claude… once and select Always Allow for JuiceClaude. Only use `--authorize-claude` for an explicit interactive
 authorization. Never loop or export a token. The one-time transfer approval is spent.
 
 Use `/Users/kanwar/Code/Juice` on each Mac. `main` is the release branch.
@@ -231,7 +233,7 @@ The repository is `https://github.com/kanwarpalss/Juice`; each checkout lives at
 
 When moving an existing checkout from the old name, run `swift package clean` once:
 Swift module caches embed their original absolute path. Then install from that machine's
-clean `main` with `./build.sh install`. The installer runs
+clean `main` with `./build.sh install`. Keep the existing app in place until the build. Helper/build.sh checks the installed signature and copies the same reader when its inputs match. Run `bash Tests/helper.sh` after building to check reuse and corruption rejection. The installer runs
 the full suite, assembles the complete ICNS set, signs and checks the bundle before
 stopping Juice. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
