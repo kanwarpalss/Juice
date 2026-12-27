@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-27
 
 ---
 
@@ -15,7 +15,7 @@ five-hour session allowance. Click it to see:
 - **ChatGPT** — quota usage from the local Codex sign-in. The reported duration identifies each window.
 
 Session and Weekly cards show the percentage left. Session resets use only a countdown
-such as `Resets in 4h 30m`. Weekly resets retain the local date, time and countdown.
+such as Resets in **4h 30m**. Weekly resets lead with days and hours followed by the local date and time in brackets.
 
 ## 2. Why it exists
 
@@ -116,7 +116,8 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 ## 6. Current State
 
 Both providers use compact headings in the menu and tooltip. Session reset times
-stay relative across midnight. Expired or missing readings remain explicit.
+stay relative across midnight. Only the countdown duration is bold in each reset line.
+Expired or missing readings remain explicit and regular weight.
 
 Provider headings use bundled vector marks. Claude keeps the coral starburst and
 ChatGPT follows the system label color. JuiceClaude handles automatic reads without prompting.

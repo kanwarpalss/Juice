@@ -99,11 +99,26 @@ let referenceWindow = JuiceCore.Window(label: "Session", usedPercent: 38,
                                        resetsAt: baseline.addingTimeInterval(13_500), duration: 18_000)
 let referenceSection = ProviderSectionView(snapshot: ProviderSnapshot(name: "Claude",
     state: .ok(planLabel: nil, windows: [referenceWindow], rateLimited: false), fetchedAt: baseline), now: baseline)
+func boldText(_ field: NSTextField) -> String {
+    let label = field.attributedStringValue
+    var result = ""
+    label.enumerateAttribute(.font, in: NSRange(location: 0, length: label.length)) { value, range, _ in
+        if let font = value as? NSFont, font.fontDescriptor.symbolicTraits.contains(.bold) {
+            result += label.attributedSubstring(from: range).string
+        }
+    }
+    return result
+}
+let sessionField = descendants(referenceSection).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Resets in ") }!
+check(boldText(sessionField) == "3h 45m", "only the duration is bold")
 let marker = descendants(referenceSection).compactMap { $0 as? ProgressBarView }.first!
 check(marker.timeLeft == 75 && marker.toolTip?.contains("62% left") == true, "time and quota have independent fills")
 referenceSection.updateResetLabels(now: baseline.addingTimeInterval(15))
 check(abs((marker.timeLeft ?? 0) - (75 - 15.0 / 180)) < 0.00001, "clock tick advances marker")
+referenceSection.updateResetLabels(now: baseline.addingTimeInterval(12_900))
+check(boldText(sessionField) == "10m", "minutes stay bold after a tick")
 referenceSection.updateResetLabels(now: baseline.addingTimeInterval(13_500))
+check(boldText(sessionField).isEmpty, "expiry clears bold styling")
 check(marker.timeLeft == nil && marker.toolTip == "62% left", "expiry hides marker without guessing a refill")
 
 let weeklyWindow = JuiceCore.Window(label: "Weekly Opus", usedPercent: 32,
@@ -112,6 +127,7 @@ let weeklySection = ProviderSectionView(snapshot: ProviderSnapshot(name: "Claude
     state: .ok(planLabel: nil, windows: [weeklyWindow], rateLimited: false), fetchedAt: baseline), now: baseline)
 let weeklyField = descendants(weeklySection).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Resets in ") }!
 check(weeklyField.stringValue.hasPrefix("Resets in 1d 0h ["), "weekly row starts at the day boundary")
+check(boldText(weeklyField) == "1d 0h", "weekly date and prefix stay regular")
 weeklySection.updateResetLabels(now: baseline.addingTimeInterval(1))
 check(weeklyField.stringValue.hasPrefix("Resets in 23h [") && weeklyField.toolTip == weeklyField.stringValue,
       "open weekly row and tooltip cross the day boundary together")

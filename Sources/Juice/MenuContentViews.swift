@@ -88,7 +88,17 @@ final class ProviderSectionView: NSView {
         for (window, field, bar) in rows {
             bar.updateTime(now: now)
             let text = Format.resetPhrase(for: window, now: now)
-            field.stringValue = text
+            let label = NSMutableAttributedString(string: text, attributes: [
+                .font: AppTypography.body, .foregroundColor: NSColor.secondaryLabelColor
+            ])
+            let prefix = "Resets in "
+            if text.hasPrefix(prefix) {
+                let start = text.index(text.startIndex, offsetBy: prefix.count)
+                let end = text.range(of: " [")?.lowerBound ?? text.endIndex
+                label.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: AppTypography.body.pointSize),
+                                   range: NSRange(start..<end, in: text))
+            }
+            field.attributedStringValue = label
             field.toolTip = text
         }
     }
