@@ -64,7 +64,7 @@ come from the **response headers**, not the body:
 
 Auth: a token from `claude setup-token`, pasted by the user into the Connect window,
 stored in the macOS Keychain under the service `Juice` / account
-`anthropic-oauth-token`. The service remains unchanged through the Juice rename.
+`anthropic-oauth-token`. Ordinary updates preserve the existing sign-in and signed reader.
 
 ### ChatGPT
 `GET https://chatgpt.com/backend-api/wham/usage` with the access token from
@@ -112,70 +112,45 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D32 | Show remaining quota beside a solid bar with striped usage and a time-left marker | Put the reset label over the marker or compare used quota with time left | Both quantities count down in the same direction. The reset stays visible below the track. Supersedes D16’s percentage direction and D23’s quota type size. |
 | D33 | Use Session, Weekly and Weekly Opus headings and countdown-only session resets | Repeat familiar durations and session clock times | Keep familiar rows compact. Actual duration still determines the window, marker and carton. Unknown periods keep their own labels. |
 | D34 | Preserve the signed JuiceClaude executable on ordinary updates | Reauthorize each new app build or duplicate credentials in a file | Each Mac authorizes its own reader. Only status and usage headers return to Juice. |
+| D35 | Lead every future reset with Resets in; weekly countdowns use whole days and hours followed by the local date/time in brackets | Calendar-first weekly resets or weekly minute precision | Both reset types are scannable together. Sessions keep minutes; weekly values below one hour say under 1h. Elapsed seconds determine the countdown across clock changes. |
+| D36 | Bold only the remaining duration on each quota card | Bold the prefix or calendar date, or add another font size | The important number is easy to scan while surrounding text keeps the shared body style. Expired and missing resets remain regular. |
 
 ## 6. Current State
 
-Both providers use compact headings in the menu and tooltip. Session reset times
-stay relative across midnight. Only the countdown duration is bold in each reset line.
-Expired or missing readings remain explicit and regular weight.
+**2026-12-27:** The MacBook Pro and Mac Mini run the latest application code,
+`09b0669`, including countdown-first resets and bold durations. Both source checkouts
+match GitHub. Both apps run from `/Applications/Juice.app` and report Launch at Login
+enabled. Their signed JuiceClaude readers are byte-for-byte unchanged by these updates.
 
-Provider headings use bundled vector marks. Claude keeps the coral starburst and
-ChatGPT follows the system label color. JuiceClaude handles automatic reads without prompting.
-Blocked access offers Allow Claude… while missing or rejected credentials offer Reconnect Claude….
+The MacBook reads both providers. The Mini reads ChatGPT; its Claude Keychain approval
+is still waiting. KP chose to approve it later. Until then the Mini explicitly shows
+Claude unavailable and a single-provider remainder, rather than claiming a two-provider
+average. No new authorization request or credential transfer was started.
 
-**2026-12-16:** Each quota has a separate card. The vertical line tracks the
-fraction of the reported window remaining. Hover shows both values. The countdown
-tick moves the line independently of polls. Missing, expired or inconsistent timing
-hides it without inventing a refill.
+The carton, tooltip and header share the equal average of available, fresh five-hour
+remainders. Weekly quotas never enter it. Expired or stale sessions become unavailable
+without guessing a refill. Opening the popover and Reload fetch both providers; partial
+replies update their own cards and the carton while other requests finish.
 
-The native click regression now waits for a visible status item and clicks the actual
-carton to open, close and reopen, during and after refresh. It also checks a neighboring
-menu-bar click and a second window.
+Session resets use Resets in **4h 30m**. Weekly and Weekly Opus use
+Resets in **4d 2h** [local date/time], with no countdown minutes. Missing or expired
+readings stay explicit and regular weight. The remaining-quota fill, striped usage
+and independent time-left marker stay aligned in the same direction.
 
-**2026-12-15:** The startup and Keychain update was installed on both Macs at `1cca193`. Launch at Login reports enabled on both after
-relaunch. Both providers returned matching usage on repeated silent desktop reads.
-443 core checks and native checks passed on both. No logout was performed.
-
-**2026-12-15, both Macs:** Installed the Juice-only build from `aaa471e`. Both Macs passed
-443 checks and the native refresh and dismissal suite. The MacBook's Claude service was
-renamed in place. Both providers returned usage there. The Mini initially had only ChatGPT connected. Both Git branches were rewritten, so use the current Git IDs.
-
-The title uses berry and rose. Juice controls dismissal directly to prevent a second
-carton click from reopening the menu. Use Juice for all branding and identifiers.
-
-**2026-12-15 MacBook Pro:** Installed the Claude-first menu. All 443 core checks and the native refresh and dismissal checks passed. Inspected both appearance previews and installed usage rows.
-
-**2026-12-15:** Opening Juice or clicking Reload requests fresh limits. Each result
-updates the open popover, provider check time, and carton without a close and reopen.
-The native refresh check exercises the actual AppKit controls with test providers.
-
-**2026-12-13:** Both Claude and Codex are connected on the MacBook Pro. Their session
-and weekly readings and displayed reset times matched independent official provider
-readouts. An independent two-provider arithmetic check matched `SessionJuice`, and
-measuring the generated carton's liquid at 18/36/180px matched that result. Weekly
-quotas do not enter its fill. All 445 existing checks passed again; no application
-code changed. Direct capture of the running menu-bar icon was unavailable through
-the desktop reader, so the raster check covers the production drawing output.
-
-**2026-12-12:** Juice is installed and running on the MacBook Pro and Mac Mini. Swift targets and executable are `Juice`,
-`JuiceCore` and `JuiceTests`. The carton uses the same `SessionJuice` summary as its
-tooltip and accessibility description. It refreshes after polls, every 30 seconds
-while closed, and during the open-menu countdown update. It never guesses a refill.
-
-The 16/14/13/12 system-font scale remains consistent across the menu and connection
-window. All 445 core checks pass, including the deliberate failure self-test.
-Native renders cover live usage rows in light/dark appearances and carton fill states
-at 18px and 36px. Both machines passed all 445 tests plus installed binary, signature,
-process, ICNS size, CLI error-handling and real Codex summary checks. These initial
-release checks used Codex; the MacBook Claude connection was subsequently checked
-on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
+Both Macs passed the complete 496-check core suite, native refresh/dismissal/layout
+suite and signed-helper reuse/corruption checks on the latest code. Native checks also
+compare the actual status-button image against the independently calculated fixture
+mean and check complete reset labels, tooltips, clock ticks, bold ranges and next-year
+dates. Light/dark test-data previews were inspected. Installed programs match the
+latest release build after accounting for code-signature metadata; bundle signatures
+and helper fingerprints pass separately. Deliberate failures are rejected.
 
 ## 7. Known Issues
 
 | # | Issue | Severity |
 |---|---|---|
 | K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. Live session/weekly readings and reset times matched on 2026-12-13. | Medium |
-| K2 | The first helper install or a changed helper can require Always Allow on each Mac. A locked Keychain or revoked token can still interrupt usage. | Low |
+| K2 | The first helper install or a changed helper can require Always Allow on each Mac. On 2026-12-27 the Mini still has a waiting Claude approval; KP deferred it. Follow up from the shared Needs your yes list, then refresh and check both providers. Ordinary updates preserve the already signed reader. | Low |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login now reports enabled on both Macs. | Low |
@@ -183,7 +158,7 @@ on 2026-12-13. The Mini's connection state was not rechecked in that later pass.
 
 ## 8. Testing
 
-`swift run JuiceTests` — 456 checks. Covers header format ambiguity (integer vs
+`swift run JuiceTests` — 496 checks. Covers header format ambiguity (integer vs
 fraction), garbage headers returning nil rather than a reassuring 0, absurd epochs,
 missing reset times, null `secondary_window`, string-encoded numbers, over-100% usage,
 negative usage, past reset times, clock skew, bar width invariance, a bare full-fraction
@@ -222,8 +197,13 @@ the carton summary. Codex uses the local sign-in; Claude uses its local Keychain
 Keep the marker and remaining quota in the same direction. Check both ends of the bar and a clock tick without new usage. For menu changes run `bash Tests/refresh.sh`. Set `JUICE_PREVIEW` to an existing directory for light and dark test-data PNGs. Inspect the rows before dismissal, as
 `--dump` checks provider data without exercising the visible popover. Run the complete click sequence. A close-only check missed an immediate reopen.
 
-Latest provider check: both providers on the MacBook matched official usage readouts;
-the exact average and production carton raster agreed. No account values are stored here.
+Latest provider check (2026-12-27): the MacBook reads both session and weekly windows.
+The official Claude drawer and Codex account-limit readout were consulted; usage changed
+during active sessions. The installed rows use the same five-hour summary as the carton.
+The Mini's signed-in desktop read confirms ChatGPT is available and Claude is blocked.
+KP will approve the already waiting JuiceClaude request later; leave it alone until then.
+After approval, refresh the Mini and check the two-provider average. No account values
+or credentials are stored here.
 
 ## 10. Deployment
 
@@ -239,6 +219,10 @@ the full suite, assembles the complete ICNS set, signs and checks the bundle bef
 stopping Juice. Previous bundles are moved to
 `~/Library/Application Support/Juice/Previous Versions`, then Juice is installed and opened.
 The bundle ID is `com.kanwar.juice` and the Keychain service is `Juice`.
+Compare the installed executable directly with the assembled `dist` app. Comparing with
+the raw Swift executable requires disposable copies: app signing changes its signature
+and can leave an extra virtual page in `__LINKEDIT` even after signature removal. Never
+strip or alter the installed app or helper to perform this check.
 "Launch at Login" uses the new identity through `SMAppService`. Both registrations reported enabled after relaunch.
 
 ## 11. Provenance
