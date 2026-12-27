@@ -308,11 +308,11 @@ T.group("reset-phrases") {
 
     let session = now.addingTimeInterval(16_200)
     let weekly = now.addingTimeInterval(352_800)
-    T.eq(phrase(session, at: now, zone: india), "Resets today at 8:00 PM (in 4h 30m)",
-         "same-day reset shows the local clock time followed by the countdown")
-    T.eq(phrase(weekly, at: now, zone: india), "Resets Mon, Dec 14 at 5:30 PM (in 4d 2h)",
-         "weekly reset shows the calendar date and brackets with days and hours")
-    T.eq(phrase(session, at: now.addingTimeInterval(60), zone: india), "Resets today at 8:00 PM (in 4h 29m)",
+    T.eq(phrase(session, at: now, zone: india), "Resets in 4h 30m [today at 8:00 PM]",
+         "same-day reset leads with the countdown and brackets the local clock time")
+    T.eq(phrase(weekly, at: now, zone: india), "Resets in 4d 2h [Mon, Dec 14 at 5:30 PM]",
+         "long reset leads with days and hours and brackets the calendar date")
+    T.eq(phrase(session, at: now.addingTimeInterval(60), zone: india), "Resets in 4h 29m [today at 8:00 PM]",
          "a later render updates only the time remaining for the same reset")
     T.eq(phrase(now, at: now, zone: india), "Reset due today at 3:30 PM (awaiting update)",
          "the elapsed reset is described without a stale positive countdown")
@@ -330,10 +330,70 @@ T.group("reset-phrases") {
 
     let beforeMidnight = iso.date(from: "2026-12-10T18:25:00Z")!
     T.eq(phrase(beforeMidnight.addingTimeInterval(600), at: beforeMidnight, zone: india),
-         "Resets Fri, Dec 11 at 12:05 AM (in 10m)", "local midnight rolls the calendar date forward")
+         "Resets in 10m [Fri, Dec 11 at 12:05 AM]", "local midnight rolls the calendar date forward")
     let beforeDST = iso.date(from: "2026-03-08T06:55:00Z")!
     T.eq(phrase(beforeDST.addingTimeInterval(600), at: beforeDST, zone: TimeZone(identifier: "America/New_York")!),
-         "Resets today at 3:05 AM (in 10m)", "clock changes do not distort elapsed time")
+         "Resets in 10m [today at 3:05 AM]", "clock changes do not distort elapsed time")
+
+    // Whole elapsed hours, never rounded up or replaced by weekly usage.
+    let weeklyCases: [(Double, String)] = [
+        (0.25, "in under 1h"), (59.75, "in under 1h"),
+        (3599.75, "in under 1h"), (3600, "in 1h"), (3600.25, "in 1h"),
+        (7199.75, "in 1h"), (86_399.75, "in 23h"),
+        (86_400, "in 1d 0h"), (89_999.75, "in 1d 0h"),
+        (90_000, "in 1d 1h"), (604_800, "in 7d 0h"),
+    ]
+    for (seconds, expected) in weeklyCases {
+        let date = now.addingTimeInterval(seconds)
+        let window = Window(label: "Weekly", usedPercent: 42, resetsAt: date, duration: 604_800)
+        let actual = Format.resetPhrase(for: window, now: now)
+        T.eq(actual, "Resets \(expected) [\(Format.expiry(date, now: now))]",
+             "weekly countdown boundary \(seconds) seconds omits minutes")
+        T.eq(MenuText.row(for: window, now: now).secondary, "        \(actual)",
+             "weekly menu row preserves the complete reset phrase")
+    }
+    for seconds in [0.0, -0.25, -3600] {
+        let window = Window(label: "Weekly", usedPercent: 42,
+                            resetsAt: now.addingTimeInterval(seconds), duration: 604_800)
+        let actual = Format.resetPhrase(for: window, now: now)
+        T.check(actual.hasPrefix("Reset due ") && actual.hasSuffix("(awaiting update)")
+                && !actual.contains("Resets in"), "expired weekly window cannot promise a future reset")
+    }
+    for date in [Date?.none, Date(timeIntervalSince1970: .nan),
+                 Date(timeIntervalSince1970: .infinity), Date(timeIntervalSince1970: -.infinity),
+                 Date(timeIntervalSince1970: .greatestFiniteMagnitude)] {
+        let window = Window(label: "Weekly", usedPercent: 42, resetsAt: date, duration: 604_800)
+        T.eq(Format.resetPhrase(for: window, now: now), "Reset time not reported",
+             "missing or invalid weekly resets stay explicit")
+    }
+    let misleadingSession = Window(label: "Weekly", usedPercent: 42,
+                                  resetsAt: now.addingTimeInterval(5400), duration: 18_000)
+    T.eq(Format.resetPhrase(for: misleadingSession, now: now), "Resets in 1h 30m",
+         "duration selects session precision even with a misleading label")
+    let misleadingWeekly = Window(label: "Session", usedPercent: 42,
+                                 resetsAt: now.addingTimeInterval(5400), duration: 604_800)
+    T.check(Format.resetPhrase(for: misleadingWeekly, now: now).hasPrefix("Resets in 1h ["),
+            "duration selects weekly precision even with a misleading label")
+
+    func weeklyPhrase(from start: String, to end: String, zone: String,
+                      language: String = "en_US", label: String = "Weekly") -> String {
+        let window = Window(label: label, usedPercent: 42, resetsAt: iso.date(from: end)!, duration: 604_800)
+        return Format.resetPhrase(for: window, now: iso.date(from: start)!, calendar: calendar,
+                                  locale: Locale(identifier: language), timeZone: TimeZone(identifier: zone)!)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    T.eq(weeklyPhrase(from: "2026-12-10T10:00:00Z", to: "2026-12-14T12:00:00Z", zone: "Asia/Kolkata"),
+         "Resets in 4d 2h [Mon, Dec 14 at 5:30 PM]", "weekly keeps the local date in brackets")
+    T.eq(weeklyPhrase(from: "2026-12-10T10:00:00Z", to: "2026-12-14T12:00:00Z", zone: "Asia/Kolkata", language: "en_GB"),
+         "Resets in 4d 2h [Mon 14 Dec at 17:30]", "weekly respects the local clock and date style")
+    T.eq(weeklyPhrase(from: "2026-03-07T17:00:00Z", to: "2026-03-08T16:00:00Z", zone: "America/New_York"),
+         "Resets in 23h [Sun, Mar 8 at 12:00 PM]", "spring clock shift is 23 elapsed hours")
+    T.eq(weeklyPhrase(from: "2026-10-31T16:00:00Z", to: "2026-11-01T17:00:00Z", zone: "America/New_York"),
+         "Resets in 1d 1h [Sun, Nov 1 at 12:00 PM]", "autumn clock shift is 25 elapsed hours")
+    T.eq(weeklyPhrase(from: "2026-12-31T18:25:00Z", to: "2026-12-31T18:35:00Z", zone: "Asia/Kolkata"),
+         "Resets in under 1h [Fri, Jan 1, 2027 at 12:05 AM]", "weekly calendar includes the next year")
+    T.eq(weeklyPhrase(from: "2026-12-10T10:00:00Z", to: "2026-12-10T11:30:00Z", zone: "Asia/Kolkata", label: "Weekly Opus"),
+         "Resets in 1h [today at 5:00 PM]", "weekly Opus uses the same countdown precision")
 
     let invalidReset = Parsing.openAIUsage(json: chatGPTPayload([
         "primary_window": ["used_percent": 7, "reset_after_seconds": "inf"],
@@ -388,8 +448,9 @@ T.group("severity") {
     T.eq(resetLine(20), "Resets in under a minute", "short session countdown")
     T.eq(resetLine(0), "Reset due (awaiting update)", "no fabricated countdown at reset")
     T.eq(resetLine(nil), "Reset time not reported", "missing session reset remains explicit")
-    T.eq(resetLine(5_400, duration: 604_800), Format.resetPhrase(now.addingTimeInterval(5_400), now: now),
-         "weekly retains its calendar time even near the reset")
+    let weeklyDate = Format.expiry(now.addingTimeInterval(5_400), now: now)
+    T.eq(resetLine(5_400, duration: 604_800), "Resets in 1h [\(weeklyDate)]",
+         "weekly leads with whole hours and keeps its calendar time")
 
     T.isNil(ProviderSnapshot(name: "Claude", state: .notConnected("x"), fetchedAt: nil).worstUsedPercent,
             "disconnected provider contributes no number")
@@ -492,6 +553,22 @@ T.group("session-juice") {
     T.check(partial.tooltip.contains("one provider") && partial.tooltip.contains("Claude: session unavailable"), "partial data names missing provider")
     let unknown = SessionJuice.summarize([], now: now)
     T.check(unknown.tooltip.contains("unavailable") && !unknown.tooltip.contains("0%"), "unknown never masquerades as zero")
+}
+
+T.group("session-average-expiry-with-fresh-data") {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func snapshot(_ name: String, used: Double, resetIn: Double) -> ProviderSnapshot {
+        ProviderSnapshot(name: name, state: .ok(planLabel: nil, windows: [
+            Window(label: "Session", usedPercent: used,
+                   resetsAt: now.addingTimeInterval(resetIn), duration: 18_000),
+            Window(label: "Weekly", usedPercent: 100,
+                   resetsAt: now.addingTimeInterval(86_400), duration: 604_800)
+        ], rateLimited: false), fetchedAt: now)
+    }
+    let snapshots = [snapshot("Claude", used: 20, resetIn: 1), snapshot("ChatGPT", used: 80, resetIn: 3600)]
+    T.eq(SessionJuice.summarize(snapshots, now: now).remainingPercent, 50, "both fresh sessions average their remainder")
+    T.eq(SessionJuice.summarize(snapshots, now: now.addingTimeInterval(1)).remainingPercent,
+         20, "reset excludes an expired provider while both snapshots remain fresh")
 }
 
 T.report()

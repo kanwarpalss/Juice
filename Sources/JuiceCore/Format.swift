@@ -61,14 +61,18 @@ public enum Format {
         return String(repeating: "▓", count: filled) + String(repeating: "░", count: cells - filled)
     }
 
-    /// "in 1h 42m" / "in 4d 3h", using whole minutes or hours remaining.
-    public static func countdown(to date: Date, now: Date = Date()) -> String {
+    /// Session countdowns retain minutes; weekly countdowns use whole days/hours.
+    public static func countdown(to date: Date, now: Date = Date(), includeMinutes: Bool = true) -> String {
         let remaining = date.timeIntervalSince(now)
         guard let seconds = Int(exactly: remaining.rounded(.down)) else { return "time remaining unavailable" }
         if remaining <= 0 { return "any moment now" }
         let days = seconds / 86400
         let hours = (seconds % 86400) / 3600
         let minutes = (seconds % 3600) / 60
+        if !includeMinutes {
+            if days > 0 { return "in \(days)d \(hours)h" }
+            return hours > 0 ? "in \(hours)h" : "in under 1h"
+        }
         if days > 0 { return hours == 0 ? "in \(days)d" : "in \(days)d \(hours)h" }
         if hours > 0 { return minutes == 0 ? "in \(hours)h" : "in \(hours)h \(minutes)m" }
         if minutes > 0 { return "in \(minutes)m" }
@@ -102,24 +106,28 @@ public enum Format {
         return "\(formatter.string(from: date)) at \(time)"
     }
 
-    public static func resetPhrase(for window: Window, now: Date) -> String {
+    public static func resetPhrase(for window: Window, now: Date, calendar: Calendar = .current,
+                                   locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         guard window.duration == 18_000, let date = window.resetsAt,
+              date.timeIntervalSinceReferenceDate.isFinite,
               (Date.distantPast...Date.distantFuture).contains(date) else {
-            return resetPhrase(window.resetsAt, now: now)
+            return resetPhrase(window.resetsAt, now: now, calendar: calendar, locale: locale,
+                               timeZone: timeZone, includeMinutes: window.duration != 604_800)
         }
         return date > now ? "Resets \(countdown(to: date, now: now))" : "Reset due (awaiting update)"
     }
 
-    /// "Resets today at 2:14 PM (in 1h 42m)".
+    /// Countdown first, with local calendar details in brackets for non-session windows.
     public static func resetPhrase(_ date: Date?, now: Date = Date(), calendar: Calendar = .current,
-                                   locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+                                   locale: Locale = .current, timeZone: TimeZone = .current,
+                                   includeMinutes: Bool = true) -> String {
         guard let date, date.timeIntervalSinceReferenceDate.isFinite,
               (Date.distantPast...Date.distantFuture).contains(date) else {
             return "Reset time not reported"
         }
         let wallClock = expiry(date, now: now, calendar: calendar, locale: locale, timeZone: timeZone)
         if date <= now { return "Reset due \(wallClock) (awaiting update)" }
-        return "Resets \(wallClock) (\(countdown(to: date, now: now)))"
+        return "Resets \(countdown(to: date, now: now, includeMinutes: includeMinutes)) [\(wallClock)]"
     }
 
     /// "12s ago" / "3m ago" / "never".

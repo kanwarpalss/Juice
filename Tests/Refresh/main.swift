@@ -106,6 +106,28 @@ check(abs((marker.timeLeft ?? 0) - (75 - 15.0 / 180)) < 0.00001, "clock tick adv
 referenceSection.updateResetLabels(now: baseline.addingTimeInterval(13_500))
 check(marker.timeLeft == nil && marker.toolTip == "62% left", "expiry hides marker without guessing a refill")
 
+let weeklyWindow = JuiceCore.Window(label: "Weekly Opus", usedPercent: 32,
+                                    resetsAt: baseline.addingTimeInterval(86_400), duration: 604_800)
+let weeklySection = ProviderSectionView(snapshot: ProviderSnapshot(name: "Claude",
+    state: .ok(planLabel: nil, windows: [weeklyWindow], rateLimited: false), fetchedAt: baseline), now: baseline)
+let weeklyField = descendants(weeklySection).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Resets in ") }!
+check(weeklyField.stringValue.hasPrefix("Resets in 1d 0h ["), "weekly row starts at the day boundary")
+weeklySection.updateResetLabels(now: baseline.addingTimeInterval(1))
+check(weeklyField.stringValue.hasPrefix("Resets in 23h [") && weeklyField.toolTip == weeklyField.stringValue,
+      "open weekly row and tooltip cross the day boundary together")
+
+// The bracketed next-year date is longer than the ordinary weekly fixture.
+let yearEnd = ISO8601DateFormatter().date(from: "2026-12-31T18:25:00Z")!
+for seconds in [600.0, 604_800] {
+    let window = JuiceCore.Window(label: "Weekly", usedPercent: 32,
+                                  resetsAt: yearEnd.addingTimeInterval(seconds), duration: 604_800)
+    let section = ProviderSectionView(snapshot: ProviderSnapshot(name: "ChatGPT",
+        state: .ok(planLabel: nil, windows: [window], rateLimited: false), fetchedAt: yearEnd), now: yearEnd)
+    let field = descendants(section).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Resets in ") }!
+    check((field.cell?.cellSize.width ?? 0) <= field.frame.width,
+          "next-year weekly date must fit completely: \(field.stringValue)")
+}
+
 let codex = TestProvider("ChatGPT")
 let claude = TestProvider("Claude")
 claude.immediate = .notConnected(AnthropicProvider.blockedMessage)
@@ -171,8 +193,30 @@ claude.reply(usage(24, reset: originalReset, weekly: true))
 waitForOpenRows("the sibling result appears and the busy state ends") { reload.isEnabled && labels().contains("76% left") }
 
 check(labels().filter { ["Claude", "ChatGPT"].contains($0) } == ["Claude", "ChatGPT"], "simple headings in order")
-check(labels().filter { $0.hasPrefix("Resets in ") }.count == 2, "both session rows show just the countdown")
-check(labels().filter { $0.contains(" (in ") }.count == 2, "weekly rows retain their dates and countdowns")
+check(labels().filter { $0.hasPrefix("Resets in ") }.count == 4, "every quota row leads with the countdown")
+check(labels().filter { $0.hasPrefix("Resets in ") && !$0.contains(" [") }.count == 2,
+      "both session rows show just the countdown")
+check(labels().filter { $0.hasPrefix("Resets in ") && $0.contains(" [") && $0.hasSuffix("]") }.count == 2,
+      "both weekly rows bracket the date after the countdown")
+let expectedAverage = (76.0 + 36.0) / 2
+check(statusButton.toolTip?.contains("\(Format.percent(expectedAverage)) average remaining") == true,
+      "the carton averages both five-hour remainders, excluding weekly quotas")
+func pixels(_ image: NSImage) -> Data? {
+    guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+    return bitmap.representation(using: .png, properties: [:])
+}
+check(statusButton.image?.isTemplate == true, "carton uses the macOS menu bar template appearance")
+let actualCarton = statusButton.image.flatMap(pixels)
+let expectedCarton = pixels(CartonIcon.image(remainingPercent: expectedAverage))
+check(actualCarton != nil && expectedCarton != nil && actualCarton == expectedCarton,
+      "the actual menu bar carton is filled to the same five-hour average as its tooltip")
+for section in panel.subviews.compactMap({ $0 as? ProviderSectionView }) {
+    for field in descendants(section).compactMap({ $0 as? NSTextField }) where field.stringValue.hasPrefix("Resets in ") {
+        check(field.toolTip == field.stringValue, "reset tooltip matches the complete row")
+        check((field.cell?.cellSize.width ?? 0) <= field.frame.width,
+              "the complete reset countdown and bracketed date fit without truncation: \(field.stringValue)")
+    }
+}
 let logos = panel.subviews.compactMap { $0 as? ProviderSectionView }.compactMap {
     $0.subviews.compactMap { ($0 as? NSImageView)?.image }.first
 }
