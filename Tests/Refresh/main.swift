@@ -144,6 +144,51 @@ for seconds in [600.0, 604_800] {
           "next-year weekly date must fit completely: \(field.stringValue)")
 }
 
+// The title and legend form one compact group, including while refreshing.
+let header = MenuHeaderView(remainingPercent: 56) {}
+let headerLabels = header.subviews.compactMap { $0 as? NSTextField }
+let headerTitle = headerLabels.first { $0.stringValue == "Juice" }!
+let headerLegend = headerLabels.first { $0.stringValue == MenuText.paceLegend }!
+let headerStatus = headerLabels.first { $0.stringValue == "Refreshing…" }!
+let headerReload = header.subviews.compactMap { $0 as? MenuReloadButton }.first!
+if ProcessInfo.processInfo.environment["JUICE_HEADER_TEST_FAIL"] == "1" {
+    headerTitle.frame.size.width = 120
+    headerLegend.frame.origin.x = headerTitle.frame.maxX + 8
+}
+let titleFrame = headerTitle.frame
+let legendFrame = headerLegend.frame
+let reloadFrame = headerReload.frame
+let headerReloadButton = descendants(headerReload).compactMap { $0 as? NSButton }.first!
+for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+    header.appearance = NSAppearance(named: appearance)
+    for refreshing in [false, true, false] {
+        header.setRefreshing(refreshing)
+        header.layoutSubtreeIfNeeded()
+        let gap = headerLegend.frame.minX - headerTitle.frame.maxX
+        check(abs(gap - 8) < 0.01, "Juice and its legend have a small, consistent gap")
+        check(headerTitle.frame.midY == headerLegend.frame.midY, "header text stays vertically aligned")
+        check(!headerTitle.frame.intersects(headerLegend.frame), "header text frames cannot overlap")
+        for field in [headerTitle, headerLegend] {
+            let needed = field.fittingSize
+            check(needed.width > 0 && field.frame.width >= needed.width
+                  && field.frame.width <= ceil(needed.width) + 0.5 && field.frame.height >= needed.height,
+                  "header labels fit their text without a large empty box")
+            check(header.bounds.contains(field.frame), "complete header text stays inside the popover")
+        }
+        check(headerStatus.isHidden != refreshing, "refresh status follows the current state")
+        check(headerReload.frame == reloadFrame && headerReloadButton.isEnabled != refreshing,
+              "reload control keeps its position and follows the refresh state")
+        if refreshing {
+            check(headerLegend.frame.maxX + 12 <= headerStatus.frame.minX,
+                  "legend stays separate from the refreshing message")
+            check(headerStatus.frame.maxX + 4 <= headerReload.frame.minX,
+                  "refreshing message stays separate from the reload control")
+        }
+        check(headerTitle.frame == titleFrame && headerLegend.frame == legendFrame,
+              "header grouping stays aligned when refresh starts and ends")
+    }
+}
+
 let codex = TestProvider("ChatGPT")
 let claude = TestProvider("Claude")
 claude.immediate = .notConnected(AnthropicProvider.blockedMessage)
@@ -241,20 +286,26 @@ check(logos.count == 2 && !logos[0].isTemplate && logos[1].isTemplate,
 check(logos.allSatisfy { $0.isValid && $0.size == NSSize(width: 18, height: 18) },
       "both provider marks load at the heading size")
 if let directory = ProcessInfo.processInfo.environment["JUICE_PREVIEW"] {
+    let productionHeader = panel.subviews.compactMap { $0 as? MenuHeaderView }.first!
     for name in [NSAppearance.Name.aqua, .darkAqua] {
         panel.appearance = NSAppearance(named: name)
-        panel.display()
-        let bitmap = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
-        panel.cacheDisplay(in: panel.bounds, to: bitmap)
-        let preview = NSImage(size: panel.bounds.size)
-        preview.lockFocus()
-        (name == .aqua ? NSColor.white : NSColor(white: 0.16, alpha: 1)).setFill()
-        panel.bounds.fill()
-        bitmap.draw(in: panel.bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
-        preview.unlockFocus()
-        try NSBitmapImageRep(data: preview.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to:
-            URL(fileURLWithPath: directory).appendingPathComponent(name.rawValue + ".png"))
+        for refreshing in [false, true] {
+            productionHeader.setRefreshing(refreshing)
+            panel.display()
+            let bitmap = panel.bitmapImageRepForCachingDisplay(in: panel.bounds)!
+            panel.cacheDisplay(in: panel.bounds, to: bitmap)
+            let preview = NSImage(size: panel.bounds.size)
+            preview.lockFocus()
+            (name == .aqua ? NSColor.white : NSColor(white: 0.16, alpha: 1)).setFill()
+            panel.bounds.fill()
+            bitmap.draw(in: panel.bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+            preview.unlockFocus()
+            let suffix = refreshing ? "-refreshing" : ""
+            try NSBitmapImageRep(data: preview.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to:
+                URL(fileURLWithPath: directory).appendingPathComponent(name.rawValue + suffix + ".png"))
+        }
     }
+    productionHeader.setRefreshing(false)
 }
 let twoWindowHeight = popover.contentSize.height
 reload.performClick(nil)

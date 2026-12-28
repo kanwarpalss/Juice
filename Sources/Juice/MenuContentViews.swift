@@ -254,13 +254,15 @@ final class MenuHeaderView: NSView {
                 ? NSColor(srgbRed: 0.96, green: 0.70, blue: 0.79, alpha: 1)
                 : NSColor(srgbRed: 0.55, green: 0.20, blue: 0.37, alpha: 1)
         }
-        title.frame = NSRect(x: 36, y: 8, width: 120, height: 22)
+        title.frame = NSRect(x: 36, y: 8, width: ceil(title.fittingSize.width), height: 22)
         addSubview(title)
 
         let legend = NSTextField(labelWithString: MenuText.paceLegend)
         legend.font = AppTypography.body
         legend.textColor = .secondaryLabelColor
-        legend.frame = NSRect(x: 110, y: 10, width: 200, height: 18)
+        // Keep the title and legend together; fixed title slots create visible gaps.
+        legend.frame = NSRect(x: title.frame.maxX + 8, y: 10,
+                              width: ceil(legend.fittingSize.width), height: 18)
         addSubview(legend)
 
         reloadButton.frame = NSRect(x: ProviderSectionView.width - 42, y: 5, width: 28, height: 28)
