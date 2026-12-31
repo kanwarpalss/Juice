@@ -2,7 +2,7 @@
 
 > Single living source of truth for this project. Always current. No parallel session log.
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-31
 
 ---
 
@@ -114,16 +114,24 @@ the window. The Codex CLI exposes a reference readout through `account/rateLimit
 | D34 | Preserve the signed JuiceClaude executable on ordinary updates | Reauthorize each new app build or duplicate credentials in a file | Each Mac authorizes its own reader. Only status and usage headers return to Juice. |
 | D35 | Lead every future reset with Resets in; weekly countdowns use whole days and hours followed by the local date/time in brackets | Calendar-first weekly resets or weekly minute precision | Both reset types are scannable together. Sessions keep minutes; weekly values below one hour say under 1h. Elapsed seconds determine the countdown across clock changes. |
 | D36 | Bold only the remaining duration on each quota card | Bold the prefix or calendar date, or add another font size | The important number is easy to scan while surrounding text keeps the shared body style. Expired and missing resets remain regular. |
+| D37 | Size the Juice title and pace legend to their text, separated by 8pt | A wide fixed title slot or independently positioned legend | A fixed 120pt title box produced a conspicuous gap and overlapping frames. Native checks require tight natural widths, aligned centers and clear refresh controls in idle/loading/idle transitions in both appearances. |
 
 ## 6. Current State
 
-**2026-12-27:** The MacBook Pro and Mac Mini run the latest application code,
-`09b0669`, including countdown-first resets and bold durations. Both source checkouts
-match GitHub. Both apps run from `/Applications/Juice.app` and report Launch at Login
-enabled. Their signed JuiceClaude readers are byte-for-byte unchanged by these updates.
+**2026-12-28:** The MacBook Pro and Mac Mini run application code `4cad280`.
+The header title and pace legend are measured from their text and form a compact,
+vertically aligned group. It stays aligned during refresh, with room for the status
+and reload control. Both source checkouts match GitHub; apps run from
+`/Applications/Juice.app` with Launch at Login enabled. Signed JuiceClaude readers
+remain byte-for-byte unchanged. Full core, native and helper suites pass on both Macs.
 
-The MacBook reads both providers. The Mini reads ChatGPT; its Claude Keychain approval
-is still waiting. KP chose to approve it later. Until then the Mini explicitly shows
+The header-spacing regression failed on the previous implementation. A deliberate
+oversized title with otherwise correct frame spacing is also rejected. All four
+light/dark and idle/refreshing test-data previews were inspected. KP's cross-project
+spacing and alignment requirement is recorded globally as PREF-038 in AI HQ.
+
+At the last provider check (2026-12-27), the MacBook read both providers. The Mini
+read ChatGPT; its Claude Keychain approval is still waiting. KP chose to approve it later. Until then the Mini explicitly shows
 Claude unavailable and a single-provider remainder, rather than claiming a two-provider
 average. No new authorization request or credential transfer was started.
 
@@ -151,6 +159,7 @@ and helper fingerprints pass separately. Deliberate failures are rejected.
 |---|---|---|
 | K1 | Claude's parser accepts integer percentages and fractions. Rendering usage and validating all accepted raw header formats are separate checks. Compare the rendered windows with the official Claude Usage page when checking a connection. Live session/weekly readings and reset times matched on 2026-12-13. | Medium |
 | K2 | The first helper install or a changed helper can require Always Allow on each Mac. On 2026-12-27 the Mini still has a waiting Claude approval; KP deferred it. Follow up from the shared Needs your yes list, then refresh and check both providers. Ordinary updates preserve the already signed reader. | Low |
+| K7 | Header gap corrected on both Macs on 2026-12-28. Native regression requires content-sized labels, an 8pt gap, vertical alignment and clear refresh controls across both appearances and refresh transitions. | Resolved |
 | K3 | Unsigned/non-notarised. First launch from `/Applications` may need right-click → Open. | Low |
 | K4 | Each Claude poll costs ~1 Haiku output token. At a 5-minute interval that's ~288 tokens/day. Negligible, but it is not literally free. | Low |
 | K6 | The second carton click now closes Juice in the native status-window regression. Launch at Login now reports enabled on both Macs. | Low |
@@ -183,6 +192,12 @@ validation messages. The measurement check caught the old single-line status ove
 before the status field was allowed to wrap. These checks supplement the core suite.
 
 ## 9. Handoff
+
+Latest header check (2026-12-31): the compact title/legend group is installed on
+both Macs. Do not reserve a wide blank title slot. Run the native suite for geometry
+in both appearances and refresh transitions; JUICE_PREVIEW writes idle and refreshing
+PNGs. Inspect all four. JUICE_HEADER_TEST_FAIL=1 deliberately reintroduces a wide
+title with correct frame adjacency; the native suite must reject it.
 
 Use the installed binary's `--login-status` to check registration and `--enable-login`
 to request it. Check Claude from the signed-in desktop session. An SSH session can
